@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import agentPrompt from "../../docs/agent-prompt.md?raw"
 import formatGuide from "../../docs/import-format.md?raw"
 import { parseBulk, resolveLegs, type LineProblem } from "../lib/bulk"
 import type { Trip } from "../lib/types"
@@ -12,7 +13,10 @@ const PLACEHOLDER = `2026-03-06 | San Francisco -> New York | plane
 2026-03-10 | New York -> London, United Kingdom | plane
 2026-03-14 | London, United Kingdom -> Paris | train`
 
-const AI_PROMPT = `Find every trip I took and list each leg of travel in the format below. Reply with only the lines, in a code block.\n\n${formatGuide}`
+const buildPrompt = () => {
+  const body = agentPrompt.slice(agentPrompt.indexOf("---") + 3).trim()
+  return `${body.replace("{{YEAR}}", String(new Date().getFullYear()))}\n\n${formatGuide}`
+}
 
 export function BulkImport({ onAdd, onClose }: BulkImportProps) {
   const [text, setText] = useState("")
@@ -64,7 +68,8 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
         <div>
           <h2 id="bulk-title">Bulk add</h2>
           <p className="dialog-copy">
-            One leg per line as <code>DATE | FROM -&gt; TO | MODE</code>. Date and mode are optional. JSON works too
+            One leg per line as <code>DATE | FROM -&gt; TO | MODE</code>. Date and mode are optional. JSON works too. Copy
+            Agent Prompt gives you a prompt that has an assistant pull the year from your email, calendar and notes
           </p>
         </div>
         <textarea
@@ -97,11 +102,11 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
             className="button button-secondary"
             data-testid="copy-prompt"
             onClick={async () => {
-              await navigator.clipboard.writeText(AI_PROMPT)
+              await navigator.clipboard.writeText(buildPrompt())
               setCopied(true)
             }}
           >
-            {copied ? "Copied" : "Copy Prompt for an AI"}
+            {copied ? "Copied" : "Copy Agent Prompt"}
           </button>
           <span className="spacer" />
           <button type="button" className="button button-secondary" data-testid="bulk-cancel" onClick={onClose}>
