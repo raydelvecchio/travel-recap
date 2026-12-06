@@ -1,3 +1,4 @@
+import { isCalendarDate } from "./format"
 import { MODES, type DistanceUnit, type Mode, type Place, type Trip, type TripFile } from "./types"
 
 const TRIPS_KEY = "travel-recap:trips"
@@ -28,13 +29,16 @@ export function parseTrips(text: string): Trip[] {
   }
   const list = Array.isArray(data) ? data : (data as Partial<TripFile> | null)?.trips
   if (!Array.isArray(list)) throw new Error("That file has no trips in it")
+  const seen = new Set<string>()
   return list.map((entry, index) => {
     const row = entry as Record<string, unknown>
     if (!isPlace(row.from) || !isPlace(row.to)) throw new Error(`Trip ${index + 1} is missing a place or its coordinates`)
     const mode = MODES.includes(row.mode as Mode) ? (row.mode as Mode) : "plane"
-    const date = typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : undefined
+    const date = typeof row.date === "string" && isCalendarDate(row.date) ? row.date : undefined
+    const id = typeof row.id === "string" && row.id !== "" && !seen.has(row.id) ? row.id : newId()
+    seen.add(id)
     return {
-      id: typeof row.id === "string" ? row.id : newId(),
+      id,
       from: { name: row.from.name, lat: row.from.lat, lng: row.from.lng },
       to: { name: row.to.name, lat: row.to.lat, lng: row.to.lng },
       mode,

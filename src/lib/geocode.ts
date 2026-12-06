@@ -53,7 +53,7 @@ export async function lookupPlace(query: string, signal: AbortSignal): Promise<P
     row.country_code?.toLowerCase() === hint ||
     row.admin1?.toLowerCase().startsWith(hint) ||
     row.country?.toLowerCase().includes(hint)
-  const row = rows.find((candidate) => hints.every((hint) => matches(candidate, hint))) ?? rows[0]
+  const row = rows.find((candidate) => hints.every((hint) => matches(candidate, hint)))
   return row ? { name: row.name, lat: row.latitude, lng: row.longitude } : null
 }
 

@@ -52,7 +52,8 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
       }
       setAdded(resolved.trips.length)
       setProblems(remaining)
-      setText(remaining.map((problem) => problem.source).join("\n"))
+      const sources = remaining.map((problem) => problem.source)
+      setText(parsed.format === "json" ? `[\n${sources.join(",\n")}\n]` : sources.join("\n"))
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return
       setAdded(0)

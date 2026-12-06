@@ -181,3 +181,22 @@ describe("stats", () => {
     expect(stats.longestLeg).toBeNull()
   })
 })
+
+describe("bad input", () => {
+  it("drops dates that are not real days and gives repeated ids a fresh one", () => {
+    const parsed = parseTrips(
+      JSON.stringify([
+        { id: "same", from: SFO, to: TYO, date: "2026-99-99" },
+        { id: "same", from: TYO, to: NYC, date: "2026-02-31" },
+      ])
+    )
+    expect(parsed.map((entry) => entry.date)).toEqual([undefined, undefined])
+    expect(new Set(parsed.map((entry) => entry.id)).size).toBe(2)
+    expect(parseBulk("2026-02-31 | Rome -> Athens").legs[0].date).toBeUndefined()
+  })
+
+  it("marks a JSON paste so what is left can be written back as JSON", () => {
+    expect(parseBulk('[{"from":"Rome","to":"Athens"}]').format).toBe("json")
+    expect(parseBulk("Rome -> Athens").format).toBe("lines")
+  })
+})

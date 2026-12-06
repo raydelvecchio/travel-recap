@@ -1,3 +1,4 @@
+import { isCalendarDate } from "./format"
 import { lookupPlace } from "./geocode"
 import { newId } from "./storage"
 import { type Mode, type Place, type Trip } from "./types"
@@ -37,6 +38,7 @@ export type LineProblem = {
 }
 
 export type ParseResult = {
+  format: "lines" | "json"
   legs: ParsedLeg[]
   problems: LineProblem[]
 }
@@ -89,7 +91,7 @@ function readDate(text: string): string | null {
   if (!parts) return null
   const [year, month, day] = parts
   const date = `${year}-${pad(month)}-${pad(day)}`
-  return Number.isNaN(Date.parse(`${date}T00:00:00Z`)) ? null : date
+  return isCalendarDate(date) ? date : null
 }
 
 function readPlace(value: unknown): PlaceRef | null {
@@ -145,7 +147,7 @@ function parseJson(text: string): ParseResult | null {
   }
   const list = Array.isArray(data) ? data : (data as { trips?: unknown } | null)?.trips
   if (!Array.isArray(list)) return null
-  const result: ParseResult = { legs: [], problems: [] }
+  const result: ParseResult = { format: "json", legs: [], problems: [] }
   for (const entry of list) {
     const row = (entry ?? {}) as Record<string, unknown>
     const source = JSON.stringify(entry)
@@ -168,7 +170,7 @@ export function parseBulk(text: string): ParseResult {
     const json = parseJson(trimmed)
     if (json) return json
   }
-  const result: ParseResult = { legs: [], problems: [] }
+  const result: ParseResult = { format: "lines", legs: [], problems: [] }
   for (const line of text.split(/\r?\n/)) {
     const parsed = parseLine(line)
     if (!parsed) continue
