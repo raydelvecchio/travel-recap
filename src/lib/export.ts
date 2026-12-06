@@ -1,6 +1,6 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer"
 import { landDots } from "./land"
-import { drawHud, drawScene, drawStats, followTraveller, type View, type Viewport } from "./render"
+import { drawHud, drawScene, drawStats, drawWatermark, followTraveller, type View, type Viewport } from "./render"
 import { tripStats } from "./stats"
 import { playheadAt, type Timeline } from "./timeline"
 import type { DistanceUnit } from "./types"
@@ -143,6 +143,7 @@ export async function exportVideo(
       context.globalAlpha = 1 - statsAlpha
       drawHud(context, viewport, timeline, playhead, options.unit, hudTop)
       context.globalAlpha = 1
+      drawWatermark(context, viewport, seconds, 1 - statsAlpha, hudTop, safeBottomY)
       drawStats(context, viewport, stats, options.unit, statsAlpha, hudTop, safeBottomY)
 
       const videoFrame = new VideoFrame(canvas, { timestamp: Math.round(frame * frameMicros), duration: Math.round(frameMicros) })

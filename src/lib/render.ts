@@ -355,6 +355,51 @@ export function drawStats(
     modeX += spacing
   }
   context.restore()
+  drawLogo(context, x, Math.min(y + 214, bottom - 30), STATS_LOGO_WIDTH, alpha * 0.9, 10)
+}
+
+const LOGO_SIZE = 32
+const LOGO_PATH =
+  "M27.6591 11.2349L22.4829 20.6794C22.305 21.0043 22.2159 21.1665 22.0991 21.2186C21.9973 21.2638 21.8805 21.2624 21.7797 21.2147C21.6642 21.1602 21.5791 20.9957 21.409 20.6667L12.7897 4.00667C12.3471 3.15115 12.1258 2.72339 11.8298 2.58736C11.5723 2.46898 11.2746 2.471 11.0187 2.59287C10.7246 2.73289 10.5093 3.16362 10.0786 4.02507L0.500375 23.1825C0.141587 23.9002 -0.037808 24.259 0.0066724 24.5505C0.0455157 24.8049 0.188428 25.0325 0.401915 25.1798C0.646394 25.3484 1.05113 25.3484 1.86061 25.3484H14.4603C15.1864 25.3484 15.5494 25.3484 15.7757 25.2132C16.0395 25.0554 16.2095 24.7807 16.2312 24.4767C16.2498 24.2159 16.0845 23.8963 15.7537 23.257L15.0945 21.9828C14.941 21.686 14.8642 21.5376 14.7509 21.4292C14.6508 21.3335 14.5303 21.2607 14.3985 21.2161C14.2493 21.1656 14.0808 21.1656 13.7437 21.1656H7.02422C6.7015 21.1656 6.54013 21.1656 6.44246 21.0984C6.35715 21.0398 6.29992 20.9489 6.28418 20.8474C6.26613 20.731 6.33716 20.5877 6.47922 20.3011L10.9586 11.2647C11.1307 10.9175 11.2167 10.744 11.3345 10.6876C11.4371 10.6386 11.5564 10.6377 11.6597 10.6852C11.7784 10.7398 11.8671 10.912 12.0445 11.2565L20.6731 28.0117C21.1061 28.8525 21.3226 29.273 21.6152 29.4098C21.8699 29.5291 22.165 29.53 22.4205 29.4126C22.7139 29.2778 22.9335 28.8589 23.3725 28.0213L31.5663 12.3863C31.8537 11.838 31.9974 11.5637 31.9999 11.3406C32.0039 10.9828 31.8016 10.6539 31.4786 10.4928C31.2772 10.3923 30.9649 10.3923 30.3403 10.3923L28.9298 10.4506C28.6161 10.4635 28.4593 10.47 28.3202 10.5204C28.1973 10.565 28.0849 10.6343 27.9903 10.724C27.8834 10.8254 27.8087 10.9619 27.6591 11.2349Z"
+const WATERMARK_CYCLE_SECONDS = 7
+const WATERMARK_FADE_SECONDS = 1.1
+const WATERMARK_REST_SECONDS = 0.5
+const WATERMARK_PEAK_ALPHA = 0.62
+const WATERMARK_WIDTH = 30
+const WATERMARK_MARGIN = 26
+const STATS_LOGO_WIDTH = 34
+
+function drawLogo(context: CanvasRenderingContext2D, centerX: number, centerY: number, width: number, alpha: number, glow: number) {
+  if (alpha <= 0) return
+  const scale = width / LOGO_SIZE
+  context.save()
+  context.globalAlpha = alpha
+  context.translate(centerX - width / 2, centerY - width / 2)
+  context.scale(scale, scale)
+  context.shadowColor = "rgba(255, 255, 255, 0.85)"
+  context.shadowBlur = glow
+  context.fillStyle = "#fff"
+  context.fill(new Path2D(LOGO_PATH))
+  context.restore()
+}
+
+export function drawWatermark(
+  context: CanvasRenderingContext2D,
+  viewport: Viewport,
+  seconds: number,
+  alpha: number,
+  top: number,
+  bottom: number,
+) {
+  const cycle = Math.floor(seconds / WATERMARK_CYCLE_SECONDS)
+  const within = seconds - cycle * WATERMARK_CYCLE_SECONDS
+  const shown = WATERMARK_CYCLE_SECONDS - WATERMARK_REST_SECONDS
+  const fade = Math.max(0, Math.min(1, within / WATERMARK_FADE_SECONDS, (shown - within) / WATERMARK_FADE_SECONDS))
+  const eased = fade * fade * (3 - 2 * fade)
+  const breath = 0.5 + 0.5 * Math.sin((within / shown) * Math.PI * 4 - Math.PI / 2)
+  const centerX = viewport.width - WATERMARK_MARGIN - WATERMARK_WIDTH / 2
+  const centerY = cycle % 2 === 0 ? top + WATERMARK_MARGIN + WATERMARK_WIDTH / 2 : bottom - WATERMARK_MARGIN - WATERMARK_WIDTH / 2
+  drawLogo(context, centerX, centerY, WATERMARK_WIDTH, alpha * eased * WATERMARK_PEAK_ALPHA * (0.8 + 0.2 * breath), 6 + 14 * breath)
 }
 
 export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaque = false) {

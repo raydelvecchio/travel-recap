@@ -33,7 +33,8 @@ The film button on the playback bar exports the recap as a 4K MP4 (H.264) at 120
 and the shape (3840 × 2160, 2160 × 3840 or 2160 × 2160). The file is named with the date, like
 `2026-12-06_journey.mp4`. The title and the globe sit inside the area phone apps leave clear, so portrait exports are
 not covered by Instagram, TikTok or X controls. The video ends by fading to the year's totals: distance, times around
-the Earth, cities, legs, most visited city, longest leg and legs per mode. It is rendered frame by frame, not
+the Earth, cities, legs, most visited city, longest leg and legs per mode. The Cerebral Valley mark fades in and out
+between the top right and bottom right corners during the video and sits under the totals at the end. It is rendered frame by frame, not
 screen-recorded, so the result is smooth and exactly the speed you set. Needs a browser with WebCodecs that can encode
 4K at 120 frames per second: Chrome on a recent computer.
 
