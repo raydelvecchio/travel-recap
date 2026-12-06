@@ -53,12 +53,10 @@ export const UI_ICONS = {
   upload: Upload,
 } satisfies Record<string, IconNode>
 
-/// The plane glyph is drawn nose to the top right. This is the turn that points it straight up.
 export const PLANE_GLYPH_HEADING = Math.PI / 4
 
 const number = (value: string | number | undefined) => Number(value ?? 0)
 
-/// Strokes an icon on a canvas in its own 24 unit box, centred on the origin.
 export function strokeIcon(context: CanvasRenderingContext2D, icon: IconNode) {
   context.save()
   context.translate(-12, -12)

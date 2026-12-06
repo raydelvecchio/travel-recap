@@ -8,7 +8,6 @@ type GlobeProps = {
   timeline: Timeline
   time: number
   playing: boolean
-  /// Width the side panel covers on the left, so the globe centres in what is left.
   inset: number
 }
 
@@ -24,7 +23,6 @@ export function Globe({ timeline, time, playing, inset }: GlobeProps) {
   props.current = { timeline, time, playing, inset }
   const view = useRef({ camera: { ...HOME }, zoom: 1, held: false, dragging: false })
 
-  // Looking around is the viewer's until the recap moves again.
   useEffect(() => {
     view.current.held = false
   }, [time, playing])

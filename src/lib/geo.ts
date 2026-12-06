@@ -41,11 +41,9 @@ export function distanceKm(from: Place, to: Place) {
   return angleBetween(toVec(from.lat, from.lng), toVec(to.lat, to.lng)) * EARTH_RADIUS_KM
 }
 
-/// The point a fraction of the way along the great circle from a to b.
 export function slerp(a: Vec3, b: Vec3, t: number): Vec3 {
   const omega = angleBetween(a, b)
   if (omega < 1e-9) return a
-  // Antipodal points have no single shortest path, so the route is nudged over the pole.
   if (Math.PI - omega < 1e-6) {
     const mid: Vec3 = Math.abs(a[2]) > 0.99 ? [1, 0, 0] : [0, 0, 1]
     return t < 0.5 ? slerp(a, mid, t * 2) : slerp(mid, b, (t - 0.5) * 2)
@@ -56,8 +54,6 @@ export function slerp(a: Vec3, b: Vec3, t: number): Vec3 {
   return [a[0] * wa + b[0] * wb, a[1] * wa + b[1] * wb, a[2] * wa + b[2] * wb]
 }
 
-/// Orthographic projection onto a unit disc facing the camera. `lift` raises the point above the surface, as a
-/// fraction of the globe's radius. A lifted point stays visible past the horizon while it clears the globe's edge.
 export function project(v: Vec3, camera: Camera, lift = 0): Projected {
   const phi0 = camera.lat * RAD
   const lambda0 = camera.lng * RAD

@@ -9,6 +9,7 @@ type ControlsProps = {
   speed: number
   panelOpen: boolean
   disabled: boolean
+  track: string
   onToggle: () => void
   onRestart: () => void
   onSeek: (time: number) => void
@@ -20,7 +21,6 @@ export const MIN_SPEED = 0.1
 export const MAX_SPEED = 16
 const SPEED_STEPS = 200
 
-// The slider is logarithmic, so slowing down has as much travel as speeding up and 1× sits where it feels central.
 const toSlider = (speed: number) => (Math.log(speed / MIN_SPEED) / Math.log(MAX_SPEED / MIN_SPEED)) * SPEED_STEPS
 const fromSlider = (value: number) => {
   const speed = MIN_SPEED * Math.pow(MAX_SPEED / MIN_SPEED, value / SPEED_STEPS)
@@ -72,7 +72,7 @@ export function Controls(props: ControlsProps) {
         step={0.01}
         value={Math.min(time, duration)}
         disabled={disabled}
-        style={{ "--fill": `${duration > 0 ? (time / duration) * 100 : 0}%` } as React.CSSProperties}
+        style={{ "--fill": `${duration > 0 ? (time / duration) * 100 : 0}%`, "--track": props.track } as React.CSSProperties}
         onChange={(event) => props.onSeek(Number(event.target.value))}
       />
       <div className="speed">

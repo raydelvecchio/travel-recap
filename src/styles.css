@@ -99,8 +99,6 @@ ul {
   cursor: grabbing;
 }
 
-/* Heads-up display */
-
 .hud {
   position: absolute;
   top: 0;
@@ -122,6 +120,16 @@ ul {
   font-variant-numeric: tabular-nums;
 }
 
+.hud-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-mode {
+  display: grid;
+}
+
 .hud-route {
   font-size: var(--text-21);
   line-height: 1.25;
@@ -137,8 +145,6 @@ ul {
   background: none;
   pointer-events: auto;
 }
-
-/* Panel */
 
 .panel {
   position: absolute;
@@ -293,7 +299,7 @@ ul {
 }
 
 .mode[aria-checked="true"] {
-  background: var(--fg);
+  background: var(--mode);
   color: var(--neutral-950);
 }
 
@@ -345,8 +351,6 @@ ul {
 .button-secondary:hover:not(:disabled) {
   filter: brightness(1.15);
 }
-
-/* Legs */
 
 .legs {
   flex: 1;
@@ -404,10 +408,6 @@ ul {
   flex-shrink: 0;
   place-items: center;
   color: var(--fg-quiet);
-}
-
-.leg[data-active] .leg-icon {
-  color: var(--fg);
 }
 
 .leg-text {
@@ -497,8 +497,6 @@ ul {
   color: var(--danger);
 }
 
-/* Playback */
-
 .dock {
   position: absolute;
   right: 0;
@@ -587,6 +585,18 @@ ul {
   background: linear-gradient(to right, var(--fg) var(--fill, 0%), var(--neutral-750) var(--fill, 0%));
 }
 
+.scrubber::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(to right, transparent var(--fill, 0%), var(--neutral-750) var(--fill, 0%)),
+    var(--track, var(--fg));
+}
+
+.scrubber::-moz-range-track {
+  background:
+    linear-gradient(to right, transparent var(--fill, 0%), var(--neutral-750) var(--fill, 0%)),
+    var(--track, var(--fg));
+}
+
 .slider::-webkit-slider-thumb {
   width: 13px;
   height: 13px;
@@ -602,6 +612,101 @@ ul {
   border: 0;
   border-radius: 50%;
   background: var(--fg);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 60%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 620px);
+  max-height: 100%;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--neutral-900);
+  box-shadow:
+    inset 0 0 0 0.5px var(--border-strong),
+    0 24px 64px rgb(0 0 0 / 60%);
+  overflow-y: auto;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: var(--text-21);
+  line-height: 1.25;
+  font-weight: var(--weight-emphasis);
+  letter-spacing: -0.01em;
+}
+
+.dialog-copy {
+  margin-top: 4px;
+  font-size: var(--text-13);
+  color: var(--fg-quiet);
+}
+
+.dialog-copy code {
+  color: var(--fg-body);
+  font-family: inherit;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--neutral-750);
+  box-shadow: inset 0 0 0 0.5px var(--border-strong);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-13);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  resize: vertical;
+  white-space: pre;
+}
+
+.textarea::placeholder {
+  color: var(--fg-faint);
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--text-13);
+}
+
+.problems li span {
+  display: block;
+  color: var(--fg-quiet);
+}
+
+.problems li strong {
+  font-weight: var(--weight-emphasis);
+  color: var(--danger);
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.dialog-actions .button {
+  flex: none;
+}
+
+.dialog-actions .spacer {
+  flex: 1;
 }
 
 .notice {

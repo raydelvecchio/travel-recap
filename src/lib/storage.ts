@@ -19,7 +19,6 @@ export function newId() {
   return crypto.randomUUID()
 }
 
-/// Reads a trip file, or a bare list of trips. Throws with a message a person can act on.
 export function parseTrips(text: string): Trip[] {
   let data: unknown
   try {

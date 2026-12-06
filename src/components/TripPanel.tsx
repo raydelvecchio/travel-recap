@@ -3,7 +3,7 @@ import { formatDate } from "../lib/format"
 import { distanceKm, formatDistance } from "../lib/geo"
 import { MODE_ICONS, MODE_LABELS, UI_ICONS } from "../lib/icons"
 import { newId } from "../lib/storage"
-import { MODES, type DistanceUnit, type Mode, type Place, type Trip } from "../lib/types"
+import { MODE_COLORS, MODES, type DistanceUnit, type Mode, type Place, type Trip } from "../lib/types"
 import { Icon } from "./Icon"
 import { PlaceInput } from "./PlaceInput"
 
@@ -19,6 +19,7 @@ type TripPanelProps = {
   onClear: () => void
   onLoadSample: () => void
   onImport: (file: File) => void
+  onBulk: () => void
   onExport: () => void
 }
 
@@ -49,7 +50,6 @@ export function TripPanel(props: TripPanelProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const lastStop = trips.at(-1)?.to ?? null
 
-  // A new leg usually starts where the last one ended, so an untouched form follows the end of the list.
   useEffect(() => {
     setDraft((current) =>
       current.id === null && current.toText === "" && !current.date ? emptyDraft(lastStop, current.mode) : current
@@ -69,7 +69,6 @@ export function TripPanel(props: TripPanelProps) {
       mode: draft.mode,
       ...(draft.date ? { date: draft.date } : {}),
     })
-    // The next leg usually starts where this one ended.
     setDraft(emptyDraft(draft.to, draft.mode))
     setSubmitted(false)
   }
@@ -123,6 +122,7 @@ export function TripPanel(props: TripPanelProps) {
                 aria-label={MODE_LABELS[mode]}
                 title={MODE_LABELS[mode]}
                 className="mode"
+                style={{ "--mode": MODE_COLORS[mode] } as React.CSSProperties}
                 data-testid={`mode-${mode}`}
                 onClick={() => setDraft({ ...draft, mode })}
               >
@@ -175,7 +175,7 @@ export function TripPanel(props: TripPanelProps) {
             {trips.map((trip, index) => (
               <li key={trip.id} className="leg" data-active={trip.id === activeId || undefined} data-testid="leg-row">
                 <button type="button" className="leg-main" onClick={() => props.onJump(trip.id)}>
-                  <span className="leg-icon">
+                  <span className="leg-icon" style={{ color: MODE_COLORS[trip.mode] }}>
                     <Icon icon={MODE_ICONS[trip.mode]} size={16} />
                   </span>
                   <span className="leg-text">
@@ -239,7 +239,10 @@ export function TripPanel(props: TripPanelProps) {
 
       <footer className="panel-footer">
         <button type="button" className="text-button" data-testid="sort-legs" disabled={trips.length < 2} onClick={props.onSort}>
-          Sort by Date
+          Sort
+        </button>
+        <button type="button" className="text-button" data-testid="bulk-add" onClick={props.onBulk}>
+          Bulk Add
         </button>
         <button type="button" className="text-button" data-testid="import-trips" onClick={() => fileInput.current?.click()}>
           Import

@@ -1,76 +1,42 @@
-# Travel Recap
+# travel-recap
 
-An animated globe recap of where you went in a year. Add each leg of your travel (from, to, how you travelled, and
-optionally the date), press play, and an icon flies, drives, rides or sails the whole route across a black and white
-globe.
+Plays back a year of travel on a globe. You enter each leg (from, to, how you got there, optionally when) and it
+animates the whole thing in order.
 
-## Run it
+![screenshot](docs/screenshot.png)
+
+## Run
 
 ```sh
 bun install
 bun run dev
 ```
 
-Then open the address it prints (http://localhost:5173 by default). Add `?sample` to the address to watch a sample
-year play straight away.
+Open http://localhost:5173. Add `?sample` to the URL to watch a sample year.
 
-| Command | What it does |
-| --- | --- |
-| `bun run dev` | Runs the app locally with live reload |
-| `bun run build` | Typechecks and builds the static site into `dist/` |
-| `bun run preview` | Serves the built site |
-| `bun run test` | Runs the unit tests |
-| `bun run typecheck` | Typechecks without building |
+`bun run test` runs the tests, `bun run build` builds to `dist/`.
 
-## Using it
+## Notes
 
-- **Add a leg**: type a city in From and To and pick it from the list, choose how you travelled, optionally set a
-  date, and press Add Leg. The next leg starts where the last one ended. Anywhere the search does not know can be
-  typed as `latitude, longitude`.
-- **Order**: legs play in list order. Reorder them with the arrows on each row, or press Sort by Date. A leg without
-  a date stays with the leg before it.
-- **Play**: the play button or the space bar. Drag the long slider to move through the recap, and the short slider to
-  set the speed from 0.1× to 16× (double-click it to return to 1×).
-- **Look around**: drag the globe and scroll to zoom. The camera follows the traveller again when the recap moves.
-- **Clean view**: the panel button in the control bar hides the trip list, for screen recording.
-- **Distance**: click the running distance to switch between miles and kilometres.
+- Legs play in list order. Sort puts dated legs in date order; undated legs stay with the one before them.
+- Space plays and pauses. Drag the globe to look around, scroll to zoom.
+- The small slider is speed, 0.1× to 16×. Double-click it for 1×.
+- The panel button hides the trip list if you want to screen-record.
+- Click the mileage to switch to kilometres.
+- Trips are kept in the browser's local storage. Export and Import move them around as JSON.
+- City search is the [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api). It knows cities, not
+  airport codes. Anything it can't find can be entered as `lat, lng`.
 
-## Your data
+## Bulk add
 
-Trips are saved in the browser's local storage, so they survive a reload on the same browser. Export writes them to a
-`travel-recap.json` file and Import reads one back, which is how to move a year between browsers or keep a copy.
+Bulk Add takes pasted lines, one leg each:
 
-```json
-{
-  "version": 1,
-  "trips": [
-    {
-      "id": "any-unique-text",
-      "from": { "name": "San Francisco", "lat": 37.7749, "lng": -122.4194 },
-      "to": { "name": "Tokyo", "lat": 35.6895, "lng": 139.6917 },
-      "mode": "plane",
-      "date": "2026-08-02"
-    }
-  ]
-}
+```
+2026-03-06 | San Francisco -> New York | plane
+2026-03-10 | New York -> London, United Kingdom | plane
+2026-03-14 | London, United Kingdom -> Paris | train
 ```
 
-`mode` is one of `plane`, `train`, `car`, `boat`, `bus`, `bike`, `walk`. `date` is optional.
-
-City search uses the free [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api). Only the text
-typed into a place field is sent to it.
-
-## How it is built
-
-Vite, React and TypeScript, with no map library: the globe is drawn on one canvas.
-
-| File | What lives there |
-| --- | --- |
-| `src/lib/geo.ts` | Great-circle maths and the globe projection |
-| `src/lib/timeline.ts` | Turns the list of legs into a playable timeline |
-| `src/lib/render.ts` | Draws the globe, routes, stops and the travelling icon |
-| `src/lib/land.ts` | Builds the dotted land from Natural Earth coastlines |
-| `src/lib/storage.ts` | Saving, importing and exporting trips |
-| `src/lib/geocode.ts` | Place search |
-| `src/components/` | The globe canvas, trip panel, playback controls and heads-up display |
-| `src/styles.css` | Every colour, size and radius, as variables at the top |
+Date and mode are optional. The format is written up in [docs/import-format.md](docs/import-format.md), which is
+also what the "Copy Prompt for an AI" button copies, so you can hand it to an assistant along with your inbox or
+calendar and paste back what it returns.

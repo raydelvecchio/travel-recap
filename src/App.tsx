@@ -6,12 +6,12 @@ import { TripPanel } from "./components/TripPanel"
 import { sampleTrips } from "./lib/sample"
 import { loadTrips, loadUnit, parseTrips, saveTrips, saveUnit, serializeTrips } from "./lib/storage"
 import { buildTimeline, playheadAt, sortByDate } from "./lib/timeline"
-import type { DistanceUnit, Trip } from "./lib/types"
+import { MODE_COLORS, type DistanceUnit, type Trip } from "./lib/types"
+import { BulkImport } from "./components/BulkImport"
 
 const PANEL_WIDTH = 384
 const WIDE_QUERY = "(min-width: 900px)"
 
-// Opening the app with ?sample plays the sample year straight away, without touching trips already saved.
 const wantsSample = () => new URLSearchParams(window.location.search).has("sample")
 const initialTrips = () => {
   const saved = loadTrips()
@@ -27,9 +27,21 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(true)
   const [wide, setWide] = useState(() => window.matchMedia(WIDE_QUERY).matches)
   const [notice, setNotice] = useState<string | null>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
 
   const timeline = useMemo(() => buildTimeline(trips), [trips])
   const playhead = useMemo(() => playheadAt(timeline, time), [timeline, time])
+  const track = useMemo(() => {
+    if (timeline.duration === 0) return "var(--fg)"
+    const stops = timeline.segments.flatMap((segment, index) => {
+      const start = (segment.start / timeline.duration) * 100
+      const next = timeline.segments[index + 1]
+      const end = ((next ? next.start : timeline.duration) / timeline.duration) * 100
+      const color = MODE_COLORS[segment.trip.mode]
+      return [`${color} ${start}%`, `${color} ${end}%`]
+    })
+    return `linear-gradient(to right, ${stops.join(", ")})`
+  }, [timeline])
   const clock = useRef({ speed, duration: timeline.duration })
   clock.current = { speed, duration: timeline.duration }
 
@@ -168,7 +180,19 @@ export function App() {
             setTime(0)
           }}
           onImport={importFile}
+          onBulk={() => setBulkOpen(true)}
           onExport={exportFile}
+        />
+      )}
+      {bulkOpen && (
+        <BulkImport
+          onClose={() => setBulkOpen(false)}
+          onAdd={(added) => {
+            const next = [...trips, ...added]
+            setTrips(next)
+            setPlaying(false)
+            setTime(0)
+          }}
         />
       )}
       {notice && (
@@ -187,6 +211,7 @@ export function App() {
           speed={speed}
           panelOpen={panelOpen}
           disabled={timeline.segments.length === 0}
+          track={track}
           onToggle={toggle}
           onRestart={() => {
             setTime(0)

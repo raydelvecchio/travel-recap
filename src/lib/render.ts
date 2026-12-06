@@ -1,7 +1,7 @@
 import { angleBetween, project, slerp, toVec, type Camera, type Vec3 } from "./geo"
 import { MODE_ICONS, PLANE_GLYPH_HEADING, strokeIcon } from "./icons"
 import type { Playhead, Timeline } from "./timeline"
-import type { Mode, Place, Trip } from "./types"
+import { MODE_COLORS, type Mode, type Place, type Trip } from "./types"
 
 export type Viewport = {
   width: number
@@ -39,8 +39,6 @@ const LINE_DASH: Record<Mode, number[]> = {
   walk: [1, 4],
 }
 
-/// How high a leg rises above the surface at its midpoint, as a fraction of the globe's radius. Only planes leave
-/// the ground, and a longer flight climbs higher.
 function peakLift(mode: Mode, angle: number) {
   return mode === "plane" ? Math.min(MAX_PLANE_LIFT, 0.03 + angle * 0.11) : 0
 }
@@ -118,9 +116,16 @@ function drawLeg(context: CanvasRenderingContext2D, scene: Scene, trip: Trip, up
   context.setLineDash(LINE_DASH[trip.mode])
   context.lineCap = "round"
   context.lineJoin = "round"
-  context.lineWidth = current ? 1.75 : 1.25
-  context.strokeStyle = `rgba(${INK}, ${current ? 1 : 0.5})`
+  context.lineWidth = current ? 2.25 : 1.6
+  context.strokeStyle = MODE_COLORS[trip.mode]
+  context.globalAlpha = current ? 1 : 0.85
+  if (current) {
+    context.shadowColor = MODE_COLORS[trip.mode]
+    context.shadowBlur = 10
+  }
   context.stroke()
+  context.shadowBlur = 0
+  context.globalAlpha = 1
   context.setLineDash([])
 }
 
@@ -144,7 +149,6 @@ function drawLabel(context: CanvasRenderingContext2D, scene: Scene, place: Place
   if (!point.visible) return
   const { centerX } = scene.viewport
   const onRight = point.x >= centerX
-  // The label sits on the side away from the globe's centre, and steps aside while the traveller is on top of it.
   const overlapped = Math.hypot(avoid.x - point.x, avoid.y - point.y) < 40
   context.font = FONT
   context.textBaseline = "middle"
@@ -177,9 +181,12 @@ function drawTraveller(context: CanvasRenderingContext2D, scene: Scene, playhead
   context.translate(point.x, point.y)
   context.shadowColor = "rgba(0, 0, 0, 0.6)"
   context.shadowBlur = 12
-  context.fillStyle = `rgb(${INK})`
+  context.fillStyle = MODE_COLORS[trip.mode]
   context.beginPath()
   context.arc(0, 0, BADGE_RADIUS, 0, Math.PI * 2)
+  context.fill()
+  context.shadowColor = MODE_COLORS[trip.mode]
+  context.shadowBlur = 18
   context.fill()
   context.shadowBlur = 0
   context.rotate(turn)
@@ -226,7 +233,6 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene) {
   drawLabel(context, scene, to, traveller)
 }
 
-/// Where the camera wants to be for this moment of the recap: looking straight at the traveller.
 export function cameraTarget(playhead: Playhead): Camera {
   const { trip } = playhead.segment
   const from = toVec(trip.from.lat, trip.from.lng)
@@ -235,7 +241,6 @@ export function cameraTarget(playhead: Playhead): Camera {
   return { lat: (Math.asin(z) * 180) / Math.PI, lng: (Math.atan2(y, x) * 180) / Math.PI }
 }
 
-/// Short legs are watched from closer in, so a drive between two cities is more than a dot.
 export function zoomTarget(playhead: Playhead) {
   const km = playhead.segment.distanceKm
   if (km >= FULL_GLOBE_LEG_KM) return 1

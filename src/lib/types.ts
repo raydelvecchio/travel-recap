@@ -22,3 +22,13 @@ export type TripFile = {
 }
 
 export type DistanceUnit = "mi" | "km"
+
+export const MODE_COLORS: Record<Mode, string> = {
+  plane: "#4d8dff",
+  train: "#ffb547",
+  car: "#ff6b5e",
+  boat: "#2dd4bf",
+  bus: "#b78cff",
+  bike: "#7ee081",
+  walk: "#ff8ac4",
+}

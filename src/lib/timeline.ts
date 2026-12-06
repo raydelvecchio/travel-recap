@@ -18,7 +18,6 @@ export type Timeline = {
 
 export type Playhead = {
   segment: Segment
-  /// Eased position along the leg, 0 at its origin and 1 at its destination.
   progress: number
   travelling: boolean
   distanceKm: number
@@ -29,7 +28,6 @@ const LEG_MIN_SECONDS = 1.3
 const LEG_EXTRA_SECONDS = 2.4
 const HALF_EARTH_KM = 20_015
 
-/// Longer legs take longer, but not in proportion: a hop across town and a flight across an ocean both stay watchable.
 export function legSeconds(km: number) {
   return LEG_MIN_SECONDS + LEG_EXTRA_SECONDS * Math.sqrt(Math.min(1, km / HALF_EARTH_KM))
 }
@@ -72,7 +70,6 @@ export function playheadAt(timeline: Timeline, time: number): Playhead | null {
 }
 
 export function sortByDate(trips: Trip[]): Trip[] {
-  // Undated legs keep their place: each one travels with the dated leg before it.
   let anchor = ""
   return trips
     .map((trip, index) => {

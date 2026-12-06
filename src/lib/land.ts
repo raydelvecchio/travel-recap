@@ -7,8 +7,6 @@ const RASTER_WIDTH = 1440
 const RASTER_HEIGHT = 720
 const DOT_SPACING_DEGREES = 1.5
 
-/// Land as an even field of dots. The coastline is painted flat once, then sampled on a grid that widens toward
-/// the poles so the dots sit the same distance apart everywhere on the sphere.
 export function buildLandDots(): Vec3[] {
   const topology = landTopology as unknown as Topology<{ land: GeometryCollection }>
   const land = feature(topology, topology.objects.land)
