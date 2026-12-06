@@ -13,14 +13,24 @@ export type VideoOptions = {
   unit: DistanceUnit
 }
 
-export const VIDEO_SIZES: Record<VideoShape, { width: number; height: number; label: string; logicalShortSide: number }> = {
-  landscape: { width: 1920, height: 1080, label: "Landscape", logicalShortSide: 760 },
-  portrait: { width: 1080, height: 1920, label: "Portrait", logicalShortSide: 560 },
-  square: { width: 1080, height: 1080, label: "Square", logicalShortSide: 620 },
+type VideoSize = {
+  width: number
+  height: number
+  label: string
+  logicalShortSide: number
+  safeTop: number
+  safeBottom: number
+}
+
+export const VIDEO_SIZES: Record<VideoShape, VideoSize> = {
+  landscape: { width: 1920, height: 1080, label: "Landscape", logicalShortSide: 760, safeTop: 0.05, safeBottom: 0.04 },
+  portrait: { width: 1080, height: 1920, label: "Portrait", logicalShortSide: 560, safeTop: 0.14, safeBottom: 0.2 },
+  square: { width: 1080, height: 1080, label: "Square", logicalShortSide: 620, safeTop: 0.07, safeBottom: 0.05 },
 }
 
 const LEAD_IN_SECONDS = 0.6
 const HOLD_SECONDS = 1.6
+const HUD_HEIGHT = 120
 const KEYFRAME_EVERY_SECONDS = 2
 const MAX_QUEUED_FRAMES = 4
 
@@ -55,7 +65,7 @@ export async function exportVideo(
   signal: AbortSignal
 ): Promise<Blob> {
   if (!canExportVideo()) throw new Error("This browser cannot export video. Try Chrome, Edge or Safari")
-  const { width, height, logicalShortSide } = VIDEO_SIZES[options.shape]
+  const { width, height, logicalShortSide, safeTop, safeBottom } = VIDEO_SIZES[options.shape]
   const { fps, speed } = options
   const bitrate = Math.round(width * height * fps * 0.12)
   const codec = await pickCodec(width, height, fps, bitrate)
@@ -72,7 +82,10 @@ export async function exportVideo(
   const scale = Math.min(width, height) / logicalShortSide
   const logicalWidth = width / scale
   const logicalHeight = height / scale
-  const baseRadius = (Math.min(logicalWidth, logicalHeight - 170) / 2) * 0.9
+  const hudTop = logicalHeight * safeTop
+  const globeTop = hudTop + HUD_HEIGHT
+  const globeBottom = logicalHeight * (1 - safeBottom)
+  const baseRadius = (Math.min(logicalWidth, globeBottom - globeTop) / 2) * 0.9
   const dots = landDots()
 
   const muxer = new Muxer({
@@ -113,12 +126,12 @@ export async function exportVideo(
         width: logicalWidth,
         height: logicalHeight,
         centerX: logicalWidth / 2,
-        centerY: (logicalHeight + 110) / 2,
+        centerY: (globeTop + globeBottom) / 2,
         radius: baseRadius * view.zoom,
       }
       context.setTransform(scale, 0, 0, scale, 0, 0)
       drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport }, true)
-      drawHud(context, viewport, timeline, playhead, options.unit)
+      drawHud(context, viewport, timeline, playhead, options.unit, hudTop)
 
       const videoFrame = new VideoFrame(canvas, { timestamp: Math.round(frame * frameMicros), duration: Math.round(frameMicros) })
       encoder.encode(videoFrame, { keyFrame: frame % keyframeEvery === 0 })

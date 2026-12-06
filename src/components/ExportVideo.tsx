@@ -18,7 +18,7 @@ const FRAME_RATES = [30, 60] as const
 export function ExportVideo({ timeline, speed: initialSpeed, unit, onClose }: ExportVideoProps) {
   const [speedText, setSpeedText] = useState(String(Number(initialSpeed.toFixed(2))))
   const [shape, setShape] = useState<VideoShape>("landscape")
-  const [fps, setFps] = useState<30 | 60>(30)
+  const [fps, setFps] = useState<30 | 60>(60)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(canExportVideo() ? null : "This browser cannot export video. Try Chrome, Edge or Safari")
   const job = useRef<AbortController | null>(null)

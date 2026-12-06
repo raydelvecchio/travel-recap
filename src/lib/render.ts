@@ -234,22 +234,25 @@ export function drawHud(
   viewport: Viewport,
   timeline: Timeline,
   playhead: Playhead,
-  unit: DistanceUnit
+  unit: DistanceUnit,
+  top = 0
 ) {
   const { trip, index } = playhead.segment
   const x = viewport.width / 2
-  const shade = context.createLinearGradient(0, 0, 0, 170)
-  shade.addColorStop(0, "rgba(10, 10, 11, 0.85)")
+  const shadeBottom = top + 200
+  const shade = context.createLinearGradient(0, 0, 0, shadeBottom)
+  shade.addColorStop(0, "rgba(10, 10, 11, 1)")
+  shade.addColorStop((top + 112) / shadeBottom, "rgba(10, 10, 11, 0.94)")
   shade.addColorStop(1, "rgba(10, 10, 11, 0)")
   context.fillStyle = shade
-  context.fillRect(0, 0, viewport.width, 170)
+  context.fillRect(0, 0, viewport.width, shadeBottom)
 
   const caption = trip.date ? formatDate(trip.date) : `Leg ${index + 1} of ${timeline.segments.length}`
   context.textBaseline = "middle"
   context.font = '400 13px "Inter Variable", Inter, system-ui, sans-serif'
   const captionWidth = context.measureText(caption).width
   context.save()
-  context.translate(x - captionWidth / 2 - 10, 38)
+  context.translate(x - captionWidth / 2 - 10, top + 38)
   context.scale(14 / 24, 14 / 24)
   context.strokeStyle = MODE_COLORS[trip.mode]
   context.lineWidth = 2
@@ -259,11 +262,11 @@ export function drawHud(
   context.restore()
   context.textAlign = "center"
   context.fillStyle = "#a1a1a8"
-  context.fillText(caption, x + 10, 38)
-  context.fillText(formatDistance(playhead.distanceKm, unit), x, 96)
+  context.fillText(caption, x + 10, top + 38)
+  context.fillText(formatDistance(playhead.distanceKm, unit), x, top + 96)
   context.font = '530 21.6px "Inter Variable", Inter, system-ui, sans-serif'
   context.fillStyle = "#fff"
-  context.fillText(`${trip.from.name} to ${trip.to.name}`, x, 66)
+  context.fillText(`${trip.from.name} to ${trip.to.name}`, x, top + 66)
 }
 
 export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaque = false) {
