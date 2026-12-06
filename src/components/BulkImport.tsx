@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import agentPrompt from "../../docs/agent-prompt.md?raw"
-import formatGuide from "../../docs/import-format.md?raw"
 import { parseBulk, resolveLegs, type LineProblem } from "../lib/bulk"
 import type { Trip } from "../lib/types"
 
@@ -13,10 +12,11 @@ const PLACEHOLDER = `2026-03-06 | San Francisco -> New York | plane
 2026-03-10 | New York -> London, United Kingdom | plane
 2026-03-14 | London, United Kingdom -> Paris | train`
 
-const buildPrompt = () => {
-  const body = agentPrompt.slice(agentPrompt.indexOf("---") + 3).trim()
-  return `${body.replace("{{YEAR}}", String(new Date().getFullYear()))}\n\n${formatGuide}`
-}
+const buildPrompt = () =>
+  agentPrompt
+    .slice(agentPrompt.indexOf("---") + 3)
+    .trim()
+    .replaceAll("{{YEAR}}", String(new Date().getFullYear()))
 
 export function BulkImport({ onAdd, onClose }: BulkImportProps) {
   const [text, setText] = useState("")

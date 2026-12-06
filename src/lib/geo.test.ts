@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { parseBulk, resolveLegs } from "./bulk"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
 import { buildTimeline, playheadAt, sortByDate } from "./timeline"
-import type { Trip } from "./types"
+import { MODES, type Trip } from "./types"
 
 const SFO = { name: "San Francisco", lat: 37.7749, lng: -122.4194 }
 const TYO = { name: "Tokyo", lat: 35.6895, lng: 139.6917 }
@@ -140,5 +141,22 @@ describe("bulk import", () => {
     expect(asked).toEqual(["Rome", "Athens", "Atlantis"])
     expect(result.trips).toHaveLength(2)
     expect(result.problems[0].reason).toContain("Atlantis")
+  })
+})
+
+describe("agent prompt", () => {
+  const prompt = readFileSync("docs/agent-prompt.md", "utf8")
+
+  it("names every mode the app accepts", () => {
+    for (const mode of MODES) expect(prompt).toContain(`\`${mode}\``)
+  })
+
+  it("gives an example the app reads without a problem", () => {
+    const example = prompt.slice(prompt.indexOf("Example:"))
+    const block = example.slice(example.indexOf("```") + 3, example.indexOf("```", example.indexOf("```") + 3))
+    const { legs, problems } = parseBulk(block)
+    expect(problems).toEqual([])
+    expect(legs).toHaveLength(11)
+    expect(legs.every((leg) => leg.date)).toBe(true)
   })
 })

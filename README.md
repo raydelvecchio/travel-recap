@@ -40,6 +40,6 @@ Bulk Add takes pasted lines, one leg each:
 Date and mode are optional. The format is written up in [docs/import-format.md](docs/import-format.md).
 
 To have an assistant do the digging, press Copy Agent Prompt in the Bulk Add box and paste it into any agent that can
-read your email, calendar and notes. It tells the agent what to search, how to turn bookings into legs, and to reply
-in the format above so you can paste the answer straight back in. The prompt itself is
-[docs/agent-prompt.md](docs/agent-prompt.md).
+read your email, calendar and notes. The prompt is complete on its own: where to look, what counts as a leg,
+how to handle connections, gaps, duplicates and cancellations, and the exact format to reply in, so the answer pastes
+straight back in. You can read or copy it from [docs/agent-prompt.md](docs/agent-prompt.md).
