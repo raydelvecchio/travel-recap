@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { parseBulk, resolveLegs } from "./bulk"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
 import { buildTimeline, playheadAt, sortByDate } from "./timeline"
@@ -81,5 +82,63 @@ describe("trip files", () => {
 
   it("falls back to a plane for an unknown way of travelling", () => {
     expect(parseTrips(JSON.stringify([{ from: SFO, to: TYO, mode: "teleport" }]))[0].mode).toBe("plane")
+  })
+})
+
+describe("bulk import", () => {
+  it("reads one leg per line, with the fields in any order and the usual words for a mode", () => {
+    const { legs, problems } = parseBulk(`
+      # spring
+      2026-03-06 | San Francisco -> New York | plane
+      London, United Kingdom → Paris | 3/14/2026 | rail
+      - Athens to Santorini | ferry
+    `)
+    expect(problems).toEqual([])
+    expect(legs.map((leg) => [leg.date, leg.from.query, leg.to.query, leg.mode])).toEqual([
+      ["2026-03-06", "San Francisco", "New York", "plane"],
+      ["2026-03-14", "London, United Kingdom", "Paris", "train"],
+      [undefined, "Athens", "Santorini", "boat"],
+    ])
+  })
+
+  it("reads a markdown table and skips its heading", () => {
+    const { legs, problems } = parseBulk(`
+      | Date | Route | Mode |
+      |------|-------|------|
+      | 2026-08-06 | Tokyo -> Kyoto | train |
+    `)
+    expect(problems).toEqual([])
+    expect(legs).toHaveLength(1)
+  })
+
+  it("keeps coordinates written after a place", () => {
+    const { legs } = parseBulk("Lake Tahoe @ 39.0968, -120.0324 -> San Francisco | car")
+    expect(legs[0].from.place).toEqual({ name: "Lake Tahoe", lat: 39.0968, lng: -120.0324 })
+  })
+
+  it("reads JSON with plain names or full places", () => {
+    const { legs } = parseBulk(JSON.stringify([{ date: "2026-03-06", from: "San Francisco", to: TYO, mode: "flight" }]))
+    expect(legs[0].mode).toBe("plane")
+    expect(legs[0].to.place).toEqual(TYO)
+    expect(legs[0].from.place).toBeUndefined()
+  })
+
+  it("reports a line it cannot read and carries on", () => {
+    const { legs, problems } = parseBulk("2026-03-06 | somewhere nice\nRome -> Athens")
+    expect(legs).toHaveLength(1)
+    expect(problems[0].source).toBe("2026-03-06 | somewhere nice")
+  })
+
+  it("looks each place up once and reports the ones it cannot find", async () => {
+    const asked: string[] = []
+    const lookup = async (query: string) => {
+      asked.push(query)
+      return query === "Atlantis" ? null : { name: query, lat: 1, lng: 2 }
+    }
+    const { legs } = parseBulk("Rome -> Athens\nAthens -> Rome\nRome -> Atlantis")
+    const result = await resolveLegs(legs, new AbortController().signal, lookup)
+    expect(asked).toEqual(["Rome", "Athens", "Atlantis"])
+    expect(result.trips).toHaveLength(2)
+    expect(result.problems[0].reason).toContain("Atlantis")
   })
 })
