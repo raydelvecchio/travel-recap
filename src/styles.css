@@ -633,12 +633,27 @@ ul {
     font-size: var(--text-16);
   }
 
-  .speed .slider {
-    width: 56px;
+  .controls {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding: 6px 14px 10px 6px;
   }
 
-  .controls {
-    gap: 4px;
+  .scrubber {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0 4px 0 10px;
+  }
+
+  .speed {
+    flex: 1;
+    justify-content: flex-end;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .panel {
+    bottom: 112px;
   }
 }
 
