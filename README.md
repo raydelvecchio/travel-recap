@@ -29,11 +29,13 @@ Open http://localhost:5173. Add `?sample` to the URL to watch a sample year.
 
 ## Video
 
-The film button on the playback bar exports the recap as an MP4 (H.264). Pick the speed, the shape (1920 × 1080,
-1080 × 1920 or 1080 × 1080) and 60 or 30 frames per second. The title and the globe sit inside the area phone apps
-leave clear, so portrait exports are not covered by Instagram, TikTok or X controls. The video ends by fading to the
-year's totals: distance, times around the Earth, cities, legs, most visited city, longest leg and legs per mode. It is rendered frame by frame, not screen-recorded, so
-the result is smooth and exactly the speed you set. Needs a browser with WebCodecs: Chrome, Edge or Safari.
+The film button on the playback bar exports the recap as a 4K MP4 (H.264) at 120 frames per second. Pick the speed
+and the shape (3840 × 2160, 2160 × 3840 or 2160 × 2160). The file is named with the date, like
+`2026-12-06_journey.mp4`. The title and the globe sit inside the area phone apps leave clear, so portrait exports are
+not covered by Instagram, TikTok or X controls. The video ends by fading to the year's totals: distance, times around
+the Earth, cities, legs, most visited city, longest leg and legs per mode. It is rendered frame by frame, not
+screen-recorded, so the result is smooth and exactly the speed you set. Needs a browser with WebCodecs that can encode
+4K at 120 frames per second: Chrome on a recent computer.
 
 ## Bulk add
 

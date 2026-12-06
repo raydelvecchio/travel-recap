@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { canExportVideo, exportVideo, VIDEO_SIZES, videoSeconds, type VideoShape } from "../lib/export"
+import { canExportVideo, exportVideo, VIDEO_FPS, VIDEO_SIZES, videoSeconds, type VideoShape } from "../lib/export"
 import { formatSpeed } from "../lib/format"
 import type { Timeline } from "../lib/timeline"
 import type { DistanceUnit } from "../lib/types"
@@ -13,12 +13,10 @@ type ExportVideoProps = {
 }
 
 const SHAPES: VideoShape[] = ["landscape", "portrait", "square"]
-const FRAME_RATES = [30, 60] as const
 
 export function ExportVideo({ timeline, speed: initialSpeed, unit, onClose }: ExportVideoProps) {
   const [speedText, setSpeedText] = useState(String(Number(initialSpeed.toFixed(2))))
   const [shape, setShape] = useState<VideoShape>("landscape")
-  const [fps, setFps] = useState<30 | 60>(60)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(canExportVideo() ? null : "This browser cannot export video. Try Chrome, Edge or Safari")
   const job = useRef<AbortController | null>(null)
@@ -44,11 +42,11 @@ export function ExportVideo({ timeline, speed: initialSpeed, unit, onClose }: Ex
     setError(null)
     setProgress(0)
     try {
-      const blob = await exportVideo(timeline, { shape, fps, speed, unit }, setProgress, job.current.signal)
+      const blob = await exportVideo(timeline, { shape, speed, unit }, setProgress, job.current.signal)
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = url
-      link.download = "travel-recap.mp4"
+      link.download = `${new Date().toLocaleDateString("en-CA")}_journey.mp4`
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
       onClose()
@@ -70,7 +68,7 @@ export function ExportVideo({ timeline, speed: initialSpeed, unit, onClose }: Ex
           <p className="dialog-copy" data-testid="video-length">
             {speed === null
               ? `Speed must be between ${MIN_SPEED} and ${MAX_SPEED}`
-              : `MP4, ${VIDEO_SIZES[shape].width} × ${VIDEO_SIZES[shape].height}, about ${Math.round(videoSeconds(timeline, speed))} seconds at ${formatSpeed(speed)}`}
+              : `MP4, ${VIDEO_SIZES[shape].width} × ${VIDEO_SIZES[shape].height}, ${VIDEO_FPS} fps, about ${Math.round(videoSeconds(timeline, speed))} seconds at ${formatSpeed(speed)}`}
           </p>
         </div>
         <div className="field">
@@ -105,25 +103,6 @@ export function ExportVideo({ timeline, speed: initialSpeed, unit, onClose }: Ex
                 onClick={() => setShape(option)}
               >
                 {VIDEO_SIZES[option].label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <span className="field-label">Frames per second</span>
-          <div className="segments" role="radiogroup" aria-label="Frames per second">
-            {FRAME_RATES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                role="radio"
-                aria-checked={fps === option}
-                className="segment"
-                data-testid={`video-fps-${option}`}
-                disabled={working}
-                onClick={() => setFps(option)}
-              >
-                {option}
               </button>
             ))}
           </div>

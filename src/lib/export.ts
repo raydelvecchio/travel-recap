@@ -9,7 +9,6 @@ export type VideoShape = "landscape" | "portrait" | "square"
 
 export type VideoOptions = {
   shape: VideoShape
-  fps: 30 | 60
   speed: number
   unit: DistanceUnit
 }
@@ -24,11 +23,13 @@ type VideoSize = {
 }
 
 export const VIDEO_SIZES: Record<VideoShape, VideoSize> = {
-  landscape: { width: 1920, height: 1080, label: "Landscape", logicalShortSide: 760, safeTop: 0.05, safeBottom: 0.04 },
-  portrait: { width: 1080, height: 1920, label: "Portrait", logicalShortSide: 560, safeTop: 0.14, safeBottom: 0.2 },
-  square: { width: 1080, height: 1080, label: "Square", logicalShortSide: 620, safeTop: 0.07, safeBottom: 0.05 },
+  landscape: { width: 3840, height: 2160, label: "Landscape", logicalShortSide: 760, safeTop: 0.05, safeBottom: 0.04 },
+  portrait: { width: 2160, height: 3840, label: "Portrait", logicalShortSide: 560, safeTop: 0.14, safeBottom: 0.2 },
+  square: { width: 2160, height: 2160, label: "Square", logicalShortSide: 620, safeTop: 0.07, safeBottom: 0.05 },
 }
 
+export const VIDEO_FPS = 120
+const BITS_PER_PIXEL = 0.04
 const LEAD_IN_SECONDS = 0.6
 const HOLD_SECONDS = 1
 const STATS_FADE_SECONDS = 0.7
@@ -38,10 +39,10 @@ const KEYFRAME_EVERY_SECONDS = 2
 const MAX_QUEUED_FRAMES = 4
 
 const CODECS: { muxer: "avc" | "vp9"; encoder: string }[] = [
-  { muxer: "avc", encoder: "avc1.64002a" },
-  { muxer: "avc", encoder: "avc1.4d002a" },
-  { muxer: "avc", encoder: "avc1.42002a" },
-  { muxer: "vp9", encoder: "vp09.00.41.08" },
+  { muxer: "avc", encoder: "avc1.64003e" },
+  { muxer: "avc", encoder: "avc1.64003c" },
+  { muxer: "avc", encoder: "avc1.640034" },
+  { muxer: "vp9", encoder: "vp09.00.61.08" },
 ]
 
 export function videoSeconds(timeline: Timeline, speed: number) {
@@ -58,7 +59,7 @@ async function pickCodec(width: number, height: number, fps: number, bitrate: nu
     const { supported } = await VideoEncoder.isConfigSupported(config)
     if (supported) return { ...codec, config }
   }
-  throw new Error("This browser cannot encode MP4 video. Try Chrome, Edge or Safari")
+  throw new Error("This browser cannot encode 4K video at 120 frames per second. Try Chrome on a recent computer")
 }
 
 export async function exportVideo(
@@ -69,8 +70,9 @@ export async function exportVideo(
 ): Promise<Blob> {
   if (!canExportVideo()) throw new Error("This browser cannot export video. Try Chrome, Edge or Safari")
   const { width, height, logicalShortSide, safeTop, safeBottom } = VIDEO_SIZES[options.shape]
-  const { fps, speed } = options
-  const bitrate = Math.round(width * height * fps * 0.12)
+  const { speed } = options
+  const fps = VIDEO_FPS
+  const bitrate = Math.round(width * height * fps * BITS_PER_PIXEL)
   const codec = await pickCodec(width, height, fps, bitrate)
 
   await document.fonts.load('530 21.6px "Inter Variable"')
