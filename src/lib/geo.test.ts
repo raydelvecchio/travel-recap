@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest"
+import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
+import { parseTrips, serializeTrips } from "./storage"
+import { buildTimeline, playheadAt, sortByDate } from "./timeline"
+import type { Trip } from "./types"
+
+const SFO = { name: "San Francisco", lat: 37.7749, lng: -122.4194 }
+const TYO = { name: "Tokyo", lat: 35.6895, lng: 139.6917 }
+const NYC = { name: "New York", lat: 40.7128, lng: -74.006 }
+
+const trip = (id: string, from: typeof SFO, to: typeof SFO, date?: string): Trip => ({ id, from, to, mode: "plane", date })
+
+describe("geo", () => {
+  it("measures a great-circle distance", () => {
+    expect(distanceKm(SFO, TYO)).toBeGreaterThan(8200)
+    expect(distanceKm(SFO, TYO)).toBeLessThan(8350)
+  })
+
+  it("crosses the Pacific on the short way round", () => {
+    const mid = toLatLng(slerp(toVec(SFO.lat, SFO.lng), toVec(TYO.lat, TYO.lng), 0.5))
+    expect(Math.abs(mid.lng)).toBeGreaterThan(150)
+    expect(mid.lat).toBeGreaterThan(40)
+  })
+
+  it("survives a route between antipodes", () => {
+    const mid = slerp(toVec(0, 0), toVec(0, 180), 0.5)
+    expect(mid.every(Number.isFinite)).toBe(true)
+  })
+
+  it("hides the far side of the globe and keeps a lifted point that clears the edge", () => {
+    const camera = { lat: 0, lng: 0 }
+    expect(project(toVec(0, 0), camera).visible).toBe(true)
+    expect(project(toVec(0, 180), camera).visible).toBe(false)
+    expect(project(toVec(0, 95), camera).visible).toBe(false)
+    expect(project(toVec(0, 95), camera, 0.2).visible).toBe(true)
+  })
+
+  it("turns the short way across the date line", () => {
+    expect(shortestLngDelta(170, -170)).toBe(20)
+    expect(shortestLngDelta(-170, 170)).toBe(-20)
+  })
+})
+
+describe("timeline", () => {
+  const timeline = buildTimeline([trip("a", SFO, TYO), trip("b", TYO, NYC)])
+
+  it("plays legs in order and ends on the last destination", () => {
+    expect(playheadAt(timeline, 0)?.segment.trip.id).toBe("a")
+    const end = playheadAt(timeline, timeline.duration)
+    expect(end?.segment.trip.id).toBe("b")
+    expect(end?.progress).toBe(1)
+    expect(end?.distanceKm).toBeCloseTo(timeline.distanceKm)
+  })
+
+  it("rests at a destination between legs", () => {
+    const first = timeline.segments[0]
+    const resting = playheadAt(timeline, first.start + first.duration + 0.1)
+    expect(resting?.segment.trip.id).toBe("a")
+    expect(resting?.travelling).toBe(false)
+  })
+
+  it("has no playhead without trips", () => {
+    expect(playheadAt(buildTimeline([]), 1)).toBeNull()
+  })
+
+  it("sorts by date and keeps undated legs after the leg they followed", () => {
+    const sorted = sortByDate([trip("c", SFO, TYO, "2026-06-01"), trip("d", TYO, NYC), trip("a", NYC, SFO, "2026-01-05")])
+    expect(sorted.map((entry) => entry.id)).toEqual(["a", "c", "d"])
+  })
+})
+
+describe("trip files", () => {
+  it("round-trips an export", () => {
+    const trips = [trip("a", SFO, TYO, "2026-03-14")]
+    expect(parseTrips(serializeTrips(trips))).toEqual(trips)
+  })
+
+  it("rejects a trip without coordinates", () => {
+    expect(() => parseTrips(JSON.stringify([{ from: { name: "Nowhere" }, to: TYO }]))).toThrow("Trip 1")
+  })
+
+  it("falls back to a plane for an unknown way of travelling", () => {
+    expect(parseTrips(JSON.stringify([{ from: SFO, to: TYO, mode: "teleport" }]))[0].mode).toBe("plane")
+  })
+})
