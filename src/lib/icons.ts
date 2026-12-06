@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Film,
   Footprints,
   PanelLeft,
   Pause,
@@ -51,6 +52,7 @@ export const UI_ICONS = {
   panel: PanelLeft,
   download: Download,
   upload: Upload,
+  video: Film,
 } satisfies Record<string, IconNode>
 
 export const PLANE_GLYPH_HEADING = Math.PI / 4

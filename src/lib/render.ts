@@ -1,7 +1,8 @@
-import { angleBetween, project, slerp, toVec, type Camera, type Vec3 } from "./geo"
+import { formatDate } from "./format"
+import { angleBetween, formatDistance, project, shortestLngDelta, slerp, toVec, type Camera, type Vec3 } from "./geo"
 import { MODE_ICONS, PLANE_GLYPH_HEADING, strokeIcon } from "./icons"
 import type { Playhead, Timeline } from "./timeline"
-import { MODE_COLORS, type Mode, type Place, type Trip } from "./types"
+import { MODE_COLORS, type DistanceUnit, type Mode, type Place, type Trip } from "./types"
 
 export type Viewport = {
   width: number
@@ -25,6 +26,8 @@ const FONT = '530 13px "Inter Variable", Inter, system-ui, sans-serif'
 const DOT_ALPHA_STEPS = 5
 const BADGE_RADIUS = 13
 const MAX_PLANE_LIFT = 0.22
+const LABEL_CLEARANCE = 70
+const LABEL_NUDGE = 26
 const FULL_GLOBE_LEG_KM = 3000
 const CLOSEST_LEG_KM = 150
 const CLOSEST_ZOOM = 1.9
@@ -144,7 +147,13 @@ function drawStop(context: CanvasRenderingContext2D, scene: Scene, place: Place,
   context.stroke()
 }
 
-function drawLabel(context: CanvasRenderingContext2D, scene: Scene, place: Place, avoid: { x: number; y: number }) {
+function drawLabel(
+  context: CanvasRenderingContext2D,
+  scene: Scene,
+  place: Place,
+  avoid: { x: number; y: number },
+  nudge: number
+) {
   const point = toScreen(toVec(place.lat, place.lng), 0, scene)
   if (!point.visible) return
   const { centerX } = scene.viewport
@@ -154,7 +163,7 @@ function drawLabel(context: CanvasRenderingContext2D, scene: Scene, place: Place
   context.textBaseline = "middle"
   context.textAlign = onRight ? "left" : "right"
   const x = point.x + (onRight ? 14 : -14)
-  const y = point.y + (overlapped ? 26 : 0)
+  const y = point.y + (nudge !== 0 ? nudge : overlapped ? 26 : 0)
   context.lineWidth = 4
   context.strokeStyle = "rgba(10, 10, 11, 0.85)"
   context.strokeText(place.name, x, y)
@@ -200,9 +209,67 @@ function drawTraveller(context: CanvasRenderingContext2D, scene: Scene, playhead
   return point
 }
 
-export function drawScene(context: CanvasRenderingContext2D, scene: Scene) {
+export type View = {
+  camera: Camera
+  zoom: number
+}
+
+const CAMERA_EASE_PER_SECOND = 3.2
+
+export function followTraveller(view: View, playhead: Playhead, dt: number) {
+  const target = cameraTarget(playhead)
+  const ease = dt === Infinity ? 1 : 1 - Math.exp(-dt * CAMERA_EASE_PER_SECOND)
+  view.camera.lat += (target.lat - view.camera.lat) * ease
+  view.camera.lng += shortestLngDelta(view.camera.lng, target.lng) * ease
+  view.zoom += (zoomTarget(playhead) - view.zoom) * ease
+}
+
+export function drawBackdrop(context: CanvasRenderingContext2D, viewport: Viewport) {
+  context.fillStyle = "#0a0a0b"
+  context.fillRect(0, 0, viewport.width, viewport.height)
+}
+
+export function drawHud(
+  context: CanvasRenderingContext2D,
+  viewport: Viewport,
+  timeline: Timeline,
+  playhead: Playhead,
+  unit: DistanceUnit
+) {
+  const { trip, index } = playhead.segment
+  const x = viewport.width / 2
+  const shade = context.createLinearGradient(0, 0, 0, 170)
+  shade.addColorStop(0, "rgba(10, 10, 11, 0.85)")
+  shade.addColorStop(1, "rgba(10, 10, 11, 0)")
+  context.fillStyle = shade
+  context.fillRect(0, 0, viewport.width, 170)
+
+  const caption = trip.date ? formatDate(trip.date) : `Leg ${index + 1} of ${timeline.segments.length}`
+  context.textBaseline = "middle"
+  context.font = '400 13px "Inter Variable", Inter, system-ui, sans-serif'
+  const captionWidth = context.measureText(caption).width
+  context.save()
+  context.translate(x - captionWidth / 2 - 10, 38)
+  context.scale(14 / 24, 14 / 24)
+  context.strokeStyle = MODE_COLORS[trip.mode]
+  context.lineWidth = 2
+  context.lineCap = "round"
+  context.lineJoin = "round"
+  strokeIcon(context, MODE_ICONS[trip.mode])
+  context.restore()
+  context.textAlign = "center"
+  context.fillStyle = "#a1a1a8"
+  context.fillText(caption, x + 10, 38)
+  context.fillText(formatDistance(playhead.distanceKm, unit), x, 96)
+  context.font = '530 21.6px "Inter Variable", Inter, system-ui, sans-serif'
+  context.fillStyle = "#fff"
+  context.fillText(`${trip.from.name} to ${trip.to.name}`, x, 66)
+}
+
+export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaque = false) {
   const { viewport, timeline, playhead } = scene
-  context.clearRect(0, 0, viewport.width, viewport.height)
+  if (opaque) drawBackdrop(context, viewport)
+  else context.clearRect(0, 0, viewport.width, viewport.height)
   drawSphere(context, viewport)
   drawLand(context, scene)
   if (!playhead) return
@@ -229,8 +296,12 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene) {
   if (playhead.progress >= 1) drawStop(context, scene, to, true)
 
   const traveller = drawTraveller(context, scene, playhead)
-  drawLabel(context, scene, from, traveller)
-  drawLabel(context, scene, to, traveller)
+  const a = toScreen(toVec(from.lat, from.lng), 0, scene)
+  const b = toScreen(toVec(to.lat, to.lng), 0, scene)
+  const crowded = Math.hypot(a.x - b.x, a.y - b.y) < LABEL_CLEARANCE
+  const fromNudge = crowded ? (a.y <= b.y ? -LABEL_NUDGE : LABEL_NUDGE) : 0
+  drawLabel(context, scene, from, traveller, fromNudge)
+  drawLabel(context, scene, to, traveller, -fromNudge)
 }
 
 export function cameraTarget(playhead: Playhead): Camera {

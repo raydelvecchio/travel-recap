@@ -7,7 +7,14 @@ const RASTER_WIDTH = 1440
 const RASTER_HEIGHT = 720
 const DOT_SPACING_DEGREES = 1.5
 
-export function buildLandDots(): Vec3[] {
+let cached: Vec3[] | null = null
+
+export function landDots(): Vec3[] {
+  cached ??= buildLandDots()
+  return cached
+}
+
+function buildLandDots(): Vec3[] {
   const topology = landTopology as unknown as Topology<{ land: GeometryCollection }>
   const land = feature(topology, topology.objects.land)
   const canvas = document.createElement("canvas")

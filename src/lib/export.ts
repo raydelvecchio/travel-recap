@@ -1,0 +1,143 @@
+import { ArrayBufferTarget, Muxer } from "mp4-muxer"
+import { landDots } from "./land"
+import { drawHud, drawScene, followTraveller, type View, type Viewport } from "./render"
+import { playheadAt, type Timeline } from "./timeline"
+import type { DistanceUnit } from "./types"
+
+export type VideoShape = "landscape" | "portrait" | "square"
+
+export type VideoOptions = {
+  shape: VideoShape
+  fps: 30 | 60
+  speed: number
+  unit: DistanceUnit
+}
+
+export const VIDEO_SIZES: Record<VideoShape, { width: number; height: number; label: string; logicalShortSide: number }> = {
+  landscape: { width: 1920, height: 1080, label: "Landscape", logicalShortSide: 760 },
+  portrait: { width: 1080, height: 1920, label: "Portrait", logicalShortSide: 560 },
+  square: { width: 1080, height: 1080, label: "Square", logicalShortSide: 620 },
+}
+
+const LEAD_IN_SECONDS = 0.6
+const HOLD_SECONDS = 1.6
+const KEYFRAME_EVERY_SECONDS = 2
+const MAX_QUEUED_FRAMES = 4
+
+const CODECS: { muxer: "avc" | "vp9"; encoder: string }[] = [
+  { muxer: "avc", encoder: "avc1.64002a" },
+  { muxer: "avc", encoder: "avc1.4d002a" },
+  { muxer: "avc", encoder: "avc1.42002a" },
+  { muxer: "vp9", encoder: "vp09.00.41.08" },
+]
+
+export function videoSeconds(timeline: Timeline, speed: number) {
+  return LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS
+}
+
+export function canExportVideo() {
+  return typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined"
+}
+
+async function pickCodec(width: number, height: number, fps: number, bitrate: number) {
+  for (const codec of CODECS) {
+    const config = { codec: codec.encoder, width, height, framerate: fps, bitrate }
+    const { supported } = await VideoEncoder.isConfigSupported(config)
+    if (supported) return { ...codec, config }
+  }
+  throw new Error("This browser cannot encode MP4 video. Try Chrome, Edge or Safari")
+}
+
+export async function exportVideo(
+  timeline: Timeline,
+  options: VideoOptions,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal
+): Promise<Blob> {
+  if (!canExportVideo()) throw new Error("This browser cannot export video. Try Chrome, Edge or Safari")
+  const { width, height, logicalShortSide } = VIDEO_SIZES[options.shape]
+  const { fps, speed } = options
+  const bitrate = Math.round(width * height * fps * 0.12)
+  const codec = await pickCodec(width, height, fps, bitrate)
+
+  await document.fonts.load('530 21.6px "Inter Variable"')
+  await document.fonts.load('400 13px "Inter Variable"')
+
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext("2d")
+  if (!context) throw new Error("Could not start drawing the video")
+
+  const scale = Math.min(width, height) / logicalShortSide
+  const logicalWidth = width / scale
+  const logicalHeight = height / scale
+  const baseRadius = (Math.min(logicalWidth, logicalHeight - 170) / 2) * 0.9
+  const dots = landDots()
+
+  const muxer = new Muxer({
+    target: new ArrayBufferTarget(),
+    video: { codec: codec.muxer, width, height, frameRate: fps },
+    fastStart: "in-memory",
+  })
+  let failure: Error | null = null
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (cause) => {
+      failure = cause
+    },
+  })
+  encoder.configure(codec.config)
+
+  const first = playheadAt(timeline, 0)
+  if (!first) throw new Error("Add a leg before exporting")
+  const view: View = { camera: { lat: 0, lng: 0 }, zoom: 1 }
+  followTraveller(view, first, Infinity)
+
+  const totalFrames = Math.ceil(videoSeconds(timeline, speed) * fps)
+  const keyframeEvery = fps * KEYFRAME_EVERY_SECONDS
+  const frameMicros = 1_000_000 / fps
+
+  try {
+    for (let frame = 0; frame < totalFrames; frame++) {
+      if (signal.aborted) throw new DOMException("Export cancelled", "AbortError")
+      if (failure) throw failure
+
+      const seconds = frame / fps
+      const time = Math.min(timeline.duration, Math.max(0, seconds - LEAD_IN_SECONDS) * speed)
+      const playhead = playheadAt(timeline, time)
+      if (!playhead) break
+      followTraveller(view, playhead, 1 / fps)
+
+      const viewport: Viewport = {
+        width: logicalWidth,
+        height: logicalHeight,
+        centerX: logicalWidth / 2,
+        centerY: (logicalHeight + 110) / 2,
+        radius: baseRadius * view.zoom,
+      }
+      context.setTransform(scale, 0, 0, scale, 0, 0)
+      drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport }, true)
+      drawHud(context, viewport, timeline, playhead, options.unit)
+
+      const videoFrame = new VideoFrame(canvas, { timestamp: Math.round(frame * frameMicros), duration: Math.round(frameMicros) })
+      encoder.encode(videoFrame, { keyFrame: frame % keyframeEvery === 0 })
+      videoFrame.close()
+
+      while (encoder.encodeQueueSize > MAX_QUEUED_FRAMES) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      if (frame % 10 === 0) {
+        onProgress(frame / totalFrames)
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+    }
+    await encoder.flush()
+    if (failure) throw failure
+    muxer.finalize()
+    onProgress(1)
+    return new Blob([muxer.target.buffer], { type: "video/mp4" })
+  } finally {
+    if (encoder.state !== "closed") encoder.close()
+  }
+}

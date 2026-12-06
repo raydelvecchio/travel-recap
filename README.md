@@ -21,11 +21,17 @@ Open http://localhost:5173. Add `?sample` to the URL to watch a sample year.
 - Legs play in list order. Sort puts dated legs in date order; undated legs stay with the one before them.
 - Space plays and pauses. Drag the globe to look around, scroll to zoom.
 - The small slider is speed, 0.1× to 16×. Double-click it for 1×.
-- The panel button hides the trip list if you want to screen-record.
+- The panel button hides the trip list.
 - Click the mileage to switch to kilometres.
 - Trips are kept in the browser's local storage. Export and Import move them around as JSON.
 - City search is the [Open-Meteo geocoding API](https://open-meteo.com/en/docs/geocoding-api). It knows cities, not
   airport codes. Anything it can't find can be entered as `lat, lng`.
+
+## Video
+
+The film button on the playback bar exports the recap as an MP4 (H.264). Pick the speed, the shape (1920 × 1080,
+1080 × 1920 or 1080 × 1080) and 30 or 60 frames per second. It is rendered frame by frame, not screen-recorded, so
+the result is smooth and exactly the speed you set. Needs a browser with WebCodecs: Chrome, Edge or Safari.
 
 ## Bulk add
 

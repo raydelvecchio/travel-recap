@@ -513,7 +513,7 @@ ul {
   align-items: center;
   gap: 8px;
   width: min(100%, 680px);
-  padding: 6px 14px 6px 6px;
+  padding: 6px;
   border-radius: 16px;
   background: var(--neutral-900);
   box-shadow:
@@ -709,6 +709,46 @@ ul {
   flex: 1;
 }
 
+.dialog-narrow {
+  width: min(100%, 420px);
+}
+
+.segments {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-menu);
+  background: var(--neutral-850);
+}
+
+.segment {
+  flex: 1;
+  height: 31px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-size: var(--text-13);
+  font-weight: var(--weight-emphasis);
+  color: var(--fg-quiet);
+}
+
+.segment[aria-checked="true"] {
+  background: var(--fg);
+  color: var(--neutral-950);
+}
+
+.progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--neutral-750);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #4d8dff;
+}
+
 .notice {
   position: absolute;
   top: 16px;
@@ -741,7 +781,7 @@ ul {
   .controls {
     flex-wrap: wrap;
     row-gap: 2px;
-    padding: 6px 14px 10px 6px;
+    padding: 6px 6px 10px;
   }
 
   .scrubber {

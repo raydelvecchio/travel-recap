@@ -8,6 +8,7 @@ import { loadTrips, loadUnit, parseTrips, saveTrips, saveUnit, serializeTrips } 
 import { buildTimeline, playheadAt, sortByDate } from "./lib/timeline"
 import { MODE_COLORS, type DistanceUnit, type Trip } from "./lib/types"
 import { BulkImport } from "./components/BulkImport"
+import { ExportVideo } from "./components/ExportVideo"
 
 const PANEL_WIDTH = 384
 const WIDE_QUERY = "(min-width: 900px)"
@@ -28,6 +29,7 @@ export function App() {
   const [wide, setWide] = useState(() => window.matchMedia(WIDE_QUERY).matches)
   const [notice, setNotice] = useState<string | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [videoOpen, setVideoOpen] = useState(false)
 
   const timeline = useMemo(() => buildTimeline(trips), [trips])
   const playhead = useMemo(() => playheadAt(timeline, time), [timeline, time])
@@ -195,6 +197,7 @@ export function App() {
           }}
         />
       )}
+      {videoOpen && <ExportVideo timeline={timeline} speed={speed} unit={unit} onClose={() => setVideoOpen(false)} />}
       {notice && (
         <div className="notice" role="alert" data-testid="notice">
           {notice}
@@ -223,6 +226,10 @@ export function App() {
           }}
           onSpeed={(next) => setSpeed(Math.max(MIN_SPEED, Math.min(MAX_SPEED, next)))}
           onTogglePanel={() => setPanelOpen(!panelOpen)}
+          onExportVideo={() => {
+            setPlaying(false)
+            setVideoOpen(true)
+          }}
         />
       </div>
     </main>

@@ -15,6 +15,7 @@ type ControlsProps = {
   onSeek: (time: number) => void
   onSpeed: (speed: number) => void
   onTogglePanel: () => void
+  onExportVideo: () => void
 }
 
 export const MIN_SPEED = 0.1
@@ -93,6 +94,17 @@ export function Controls(props: ControlsProps) {
           {formatSpeed(speed)}
         </span>
       </div>
+      <button
+        type="button"
+        className="icon-button icon-button-large"
+        aria-label="Export video"
+        title="Export video"
+        data-testid="export-video"
+        disabled={disabled}
+        onClick={props.onExportVideo}
+      >
+        <Icon icon={UI_ICONS.video} />
+      </button>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
-import { shortestLngDelta, type Camera, type Vec3 } from "../lib/geo"
-import { buildLandDots } from "../lib/land"
-import { cameraTarget, drawScene, zoomTarget, type Viewport } from "../lib/render"
+import { type Camera, type Vec3 } from "../lib/geo"
+import { landDots } from "../lib/land"
+import { drawScene, followTraveller, type Viewport } from "../lib/render"
 import { playheadAt, type Timeline } from "../lib/timeline"
 
 type GlobeProps = {
@@ -12,7 +12,6 @@ type GlobeProps = {
 }
 
 const IDLE_DEGREES_PER_SECOND = 4
-const CAMERA_EASE_PER_SECOND = 3.2
 const MIN_ZOOM = 0.6
 const MAX_ZOOM = 6
 const HOME: Camera = { lat: 24, lng: -100 }
@@ -32,7 +31,7 @@ export function Globe({ timeline, time, playing, inset }: GlobeProps) {
     const context = canvas?.getContext("2d")
     if (!canvas || !context) return
 
-    const dots: Vec3[] = buildLandDots()
+    const dots: Vec3[] = landDots()
     let frame = 0
     let last = performance.now()
 
@@ -66,11 +65,7 @@ export function Globe({ timeline, time, playing, inset }: GlobeProps) {
       const playhead = playheadAt(props.current.timeline, props.current.time)
       if (!state.held) {
         if (playhead) {
-          const target = cameraTarget(playhead)
-          const ease = 1 - Math.exp(-dt * CAMERA_EASE_PER_SECOND)
-          state.camera.lat += (target.lat - state.camera.lat) * ease
-          state.camera.lng += shortestLngDelta(state.camera.lng, target.lng) * ease
-          state.zoom += (zoomTarget(playhead) - state.zoom) * ease
+          followTraveller(state, playhead, dt)
         } else {
           state.camera.lng += IDLE_DEGREES_PER_SECOND * dt
           state.camera.lat += (HOME.lat - state.camera.lat) * dt
