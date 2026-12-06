@@ -1,6 +1,7 @@
 import { formatDate } from "./format"
 import { angleBetween, formatDistance, project, shortestLngDelta, slerp, toVec, type Camera, type Vec3 } from "./geo"
 import { MODE_ICONS, PLANE_GLYPH_HEADING, strokeIcon } from "./icons"
+import type { Stats } from "./stats"
 import type { Playhead, Timeline } from "./timeline"
 import { MODE_COLORS, type DistanceUnit, type Mode, type Place, type Trip } from "./types"
 
@@ -22,7 +23,8 @@ export type Scene = {
 
 const SURFACE = "#0d0d0f"
 const INK = "255, 255, 255"
-const FONT = '530 13px "Inter Variable", Inter, system-ui, sans-serif'
+const FAMILY = '"Inter Variable", Inter, system-ui, sans-serif'
+const FONT = `530 13px ${FAMILY}`
 const DOT_ALPHA_STEPS = 5
 const BADGE_RADIUS = 13
 const MAX_PLANE_LIFT = 0.22
@@ -267,6 +269,92 @@ export function drawHud(
   context.font = '530 21.6px "Inter Variable", Inter, system-ui, sans-serif'
   context.fillStyle = "#fff"
   context.fillText(`${trip.from.name} to ${trip.to.name}`, x, top + 66)
+}
+
+function fitText(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
+  if (context.measureText(text).width <= maxWidth) return text
+  let cut = text.length
+  while (cut > 1 && context.measureText(`${text.slice(0, cut)}…`).width > maxWidth) cut--
+  return `${text.slice(0, cut).trimEnd()}…`
+}
+
+export function drawStats(
+  context: CanvasRenderingContext2D,
+  viewport: Viewport,
+  stats: Stats,
+  unit: DistanceUnit,
+  alpha: number,
+  top: number,
+  bottom: number
+) {
+  if (alpha <= 0) return
+  const x = viewport.width / 2
+  const y = (top + bottom) / 2
+  const column = Math.min(viewport.width * 0.23, 170)
+  const columnWidth = column * 1.8
+
+  context.save()
+  context.globalAlpha = alpha * 0.9
+  context.fillStyle = "#0a0a0b"
+  context.fillRect(0, 0, viewport.width, viewport.height)
+  context.globalAlpha = alpha
+  context.textAlign = "center"
+  context.textBaseline = "middle"
+
+  context.font = `400 13px ${FAMILY}`
+  context.fillStyle = "#a1a1a8"
+  context.fillText(stats.title, x, y - 150)
+  context.font = `530 52px ${FAMILY}`
+  context.fillStyle = "#fff"
+  context.fillText(formatDistance(stats.distanceKm, unit), x, y - 104)
+  context.font = `400 13px ${FAMILY}`
+  context.fillStyle = "#a1a1a8"
+  const laps = stats.timesAroundEarth
+  context.fillText(laps >= 0.1 ? `${laps.toFixed(1)} times around the Earth` : "Total distance", x, y - 62)
+
+  const tiles: { value: string; label: string }[] = [
+    { value: String(stats.places), label: stats.places === 1 ? "City" : "Cities" },
+    { value: String(stats.legs), label: stats.legs === 1 ? "Leg" : "Legs" },
+  ]
+  if (stats.mostVisited) {
+    const { name, visits } = stats.mostVisited
+    tiles.push({ value: name, label: `Most visited, ${visits} ${visits === 1 ? "time" : "times"}` })
+  }
+  if (stats.longestLeg) {
+    const { from, to, distanceKm: km } = stats.longestLeg
+    tiles.push({ value: formatDistance(km, unit), label: `Longest leg, ${from} to ${to}` })
+  }
+  tiles.forEach((tile, index) => {
+    const tileX = x + (index % 2 === 0 ? -column : column)
+    const tileY = y - 4 + Math.floor(index / 2) * 74
+    context.font = `530 21.6px ${FAMILY}`
+    context.fillStyle = "#fff"
+    context.fillText(fitText(context, tile.value, columnWidth), tileX, tileY)
+    context.font = `400 13px ${FAMILY}`
+    context.fillStyle = "#a1a1a8"
+    context.fillText(fitText(context, tile.label, columnWidth), tileX, tileY + 25)
+  })
+
+  const spacing = 58
+  const rowY = y + 152
+  let modeX = x - ((stats.modes.length - 1) * spacing) / 2
+  context.font = `530 13px ${FAMILY}`
+  context.lineWidth = 2
+  context.lineCap = "round"
+  context.lineJoin = "round"
+  for (const { mode, legs } of stats.modes) {
+    context.save()
+    context.translate(modeX - 10, rowY)
+    context.scale(16 / 24, 16 / 24)
+    context.strokeStyle = MODE_COLORS[mode]
+    strokeIcon(context, MODE_ICONS[mode])
+    context.restore()
+    context.textAlign = "left"
+    context.fillStyle = "#fff"
+    context.fillText(String(legs), modeX + 4, rowY + 1)
+    modeX += spacing
+  }
+  context.restore()
 }
 
 export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaque = false) {

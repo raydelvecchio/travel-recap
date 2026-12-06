@@ -1,6 +1,7 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer"
 import { landDots } from "./land"
-import { drawHud, drawScene, followTraveller, type View, type Viewport } from "./render"
+import { drawHud, drawScene, drawStats, followTraveller, type View, type Viewport } from "./render"
+import { tripStats } from "./stats"
 import { playheadAt, type Timeline } from "./timeline"
 import type { DistanceUnit } from "./types"
 
@@ -29,7 +30,9 @@ export const VIDEO_SIZES: Record<VideoShape, VideoSize> = {
 }
 
 const LEAD_IN_SECONDS = 0.6
-const HOLD_SECONDS = 1.6
+const HOLD_SECONDS = 1
+const STATS_FADE_SECONDS = 0.7
+const STATS_SECONDS = 3.6
 const HUD_HEIGHT = 120
 const KEYFRAME_EVERY_SECONDS = 2
 const MAX_QUEUED_FRAMES = 4
@@ -42,7 +45,7 @@ const CODECS: { muxer: "avc" | "vp9"; encoder: string }[] = [
 ]
 
 export function videoSeconds(timeline: Timeline, speed: number) {
-  return LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS
+  return LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS + STATS_FADE_SECONDS + STATS_SECONDS
 }
 
 export function canExportVideo() {
@@ -86,7 +89,10 @@ export async function exportVideo(
   const globeTop = hudTop + HUD_HEIGHT
   const globeBottom = logicalHeight * (1 - safeBottom)
   const baseRadius = (Math.min(logicalWidth, globeBottom - globeTop) / 2) * 0.9
+  const safeBottomY = logicalHeight * (1 - safeBottom)
   const dots = landDots()
+  const stats = tripStats(timeline)
+  const statsFrom = LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS
 
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
@@ -131,7 +137,11 @@ export async function exportVideo(
       }
       context.setTransform(scale, 0, 0, scale, 0, 0)
       drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport }, true)
+      const statsAlpha = Math.max(0, Math.min(1, (seconds - statsFrom) / STATS_FADE_SECONDS))
+      context.globalAlpha = 1 - statsAlpha
       drawHud(context, viewport, timeline, playhead, options.unit, hudTop)
+      context.globalAlpha = 1
+      drawStats(context, viewport, stats, options.unit, statsAlpha, hudTop, safeBottomY)
 
       const videoFrame = new VideoFrame(canvas, { timestamp: Math.round(frame * frameMicros), duration: Math.round(frameMicros) })
       encoder.encode(videoFrame, { keyFrame: frame % keyframeEvery === 0 })

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { parseBulk, resolveLegs } from "./bulk"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
+import { sampleTrips } from "./sample"
+import { tripStats } from "./stats"
 import { buildTimeline, playheadAt, sortByDate } from "./timeline"
 import { MODES, type Trip } from "./types"
 
@@ -158,5 +160,24 @@ describe("agent prompt", () => {
     expect(problems).toEqual([])
     expect(legs).toHaveLength(11)
     expect(legs.every((leg) => leg.date)).toBe(true)
+  })
+})
+
+describe("stats", () => {
+  it("totals the sample year", () => {
+    const stats = tripStats(buildTimeline(sampleTrips()))
+    expect(stats.title).toBe("2026 in travel")
+    expect(stats.legs).toBe(15)
+    expect(stats.places).toBe(12)
+    expect(stats.mostVisited).toEqual({ name: "San Francisco", visits: 3 })
+    expect(stats.longestLeg?.from).toBe("Sydney")
+    expect(stats.timesAroundEarth).toBeGreaterThan(1)
+    expect(stats.modes.map((entry) => `${entry.mode} ${entry.legs}`)).toEqual(["plane 9", "train 2", "car 2", "boat 2"])
+  })
+
+  it("is empty without legs", () => {
+    const stats = tripStats(buildTimeline([]))
+    expect(stats.mostVisited).toBeNull()
+    expect(stats.longestLeg).toBeNull()
   })
 })
