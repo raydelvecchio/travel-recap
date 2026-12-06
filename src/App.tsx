@@ -11,11 +11,18 @@ import type { DistanceUnit, Trip } from "./lib/types"
 const PANEL_WIDTH = 384
 const WIDE_QUERY = "(min-width: 900px)"
 
+// Opening the app with ?sample plays the sample year straight away, without touching trips already saved.
+const wantsSample = () => new URLSearchParams(window.location.search).has("sample")
+const initialTrips = () => {
+  const saved = loadTrips()
+  return saved.length === 0 && wantsSample() ? sampleTrips() : saved
+}
+
 export function App() {
-  const [trips, setTrips] = useState<Trip[]>(loadTrips)
+  const [trips, setTrips] = useState<Trip[]>(initialTrips)
   const [unit, setUnit] = useState<DistanceUnit>(loadUnit)
   const [time, setTime] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const [playing, setPlaying] = useState(() => wantsSample() && trips.length > 0)
   const [speed, setSpeed] = useState(1)
   const [panelOpen, setPanelOpen] = useState(true)
   const [wide, setWide] = useState(() => window.matchMedia(WIDE_QUERY).matches)

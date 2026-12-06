@@ -11,7 +11,8 @@ bun install
 bun run dev
 ```
 
-Then open the address it prints (http://localhost:5173 by default).
+Then open the address it prints (http://localhost:5173 by default). Add `?sample` to the address to watch a sample
+year play straight away.
 
 | Command | What it does |
 | --- | --- |
