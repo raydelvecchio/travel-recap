@@ -19,6 +19,7 @@ export type Scene = {
   playhead: Playhead | null
   camera: Camera
   viewport: Viewport
+  overview?: number
 }
 
 const SURFACE = "#0d0d0f"
@@ -432,9 +433,18 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaqu
     if (route) route.times++
     else routes.set(key, { trip: segment.trip, times: 1 })
   }
+  const overview = scene.overview ?? 0
+  if (overview > 0) {
+    const key = routeKey(playhead.segment.trip)
+    const last = routes.get(key)
+    if (last) last.times++
+    else routes.set(key, { trip: playhead.segment.trip, times: 1 })
+  }
   for (const route of routes.values()) drawLeg(context, scene, route.trip, 1, false, route.times)
-  const before = routes.get(routeKey(playhead.segment.trip))?.times ?? 0
-  drawLeg(context, scene, playhead.segment.trip, playhead.progress, true, before + 1)
+  if (overview <= 0) {
+    const before = routes.get(routeKey(playhead.segment.trip))?.times ?? 0
+    drawLeg(context, scene, playhead.segment.trip, playhead.progress, true, before + 1)
+  }
 
   const seen = new Set<string>()
   const { from, to } = playhead.segment.trip
@@ -448,6 +458,10 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaqu
       drawStop(context, scene, place, false)
     }
   }
+  if (overview > 0) drawStop(context, scene, to, false)
+  if (overview >= 1) return
+  context.save()
+  context.globalAlpha = 1 - overview
   drawStop(context, scene, from, true)
   if (playhead.progress >= 1) drawStop(context, scene, to, true)
 
@@ -458,6 +472,7 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaqu
   const fromNudge = crowded ? (a.y <= b.y ? -LABEL_NUDGE : LABEL_NUDGE) : 0
   drawLabel(context, scene, from, traveller, fromNudge)
   drawLabel(context, scene, to, traveller, -fromNudge)
+  context.restore()
 }
 
 export function cameraTarget(playhead: Playhead): Camera {

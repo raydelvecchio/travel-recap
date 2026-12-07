@@ -32,7 +32,7 @@ Open http://localhost:5173. Add `?sample` to the URL to watch a sample year.
 The film button on the playback bar exports the recap as a 1080p MP4 (H.264) at 60 frames per second. Pick the speed
 and the shape (1920 × 1080, 1080 × 1920 or 1080 × 1080). The file is named with the date, like
 `2026-12-06_journey.mp4`. The title and the globe sit inside the area phone apps leave clear, so portrait exports are
-not covered by Instagram, TikTok or X controls. The video ends by fading to the year's totals: distance, times around
+not covered by Instagram, TikTok or X controls. The video ends with the globe turning once to show every route, then fades to the year's totals: distance, times around
 the Earth, cities, legs, most visited city, longest leg and legs per mode. The Cerebral Valley mark fades in and out
 between the top right and bottom right corners during the video and sits under the totals at the end. It is rendered frame by frame, not
 screen-recorded, so the result is smooth and exactly the speed you set. The whole trip runs at that speed; the totals

@@ -78,13 +78,14 @@ describe("timeline", () => {
     expect(routeExtraWidth(50)).toBe(routeExtraWidth(5))
   })
 
-  it("speeds the whole video up evenly and the closing card by half as much", () => {
+  it("speeds the whole video up evenly and the closing spin and card by half as much", () => {
     const once = videoPlan(timeline, 1)
     const fourfold = videoPlan(timeline, 4)
     expect(fourfold.leadIn).toBeCloseTo(once.leadIn / 4)
-    expect(fourfold.statsFrom).toBeCloseTo(once.statsFrom / 4)
-    expect(fourfold.total - fourfold.statsFrom).toBeCloseTo((once.total - once.statsFrom) / 2)
-    expect(videoPlan(timeline, 2).total - videoPlan(timeline, 2).statsFrom).toBeCloseTo(once.total - once.statsFrom)
+    expect(fourfold.spinFrom).toBeCloseTo(once.spinFrom / 4)
+    expect(fourfold.total - fourfold.spinFrom).toBeCloseTo((once.total - once.spinFrom) / 2)
+    expect(videoPlan(timeline, 2).total - videoPlan(timeline, 2).spinFrom).toBeCloseTo(once.total - once.spinFrom)
+    expect(once.statsFrom + once.statsFade).toBeCloseTo(once.spinFrom + once.spinSeconds)
     expect(videoPlan(timeline, 16).total - videoPlan(timeline, 16).statsFrom).toBeCloseTo(1.5)
   })
 

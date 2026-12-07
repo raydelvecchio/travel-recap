@@ -34,6 +34,9 @@ const LEAD_IN_SECONDS = 0.6
 const HOLD_SECONDS = 1
 const STATS_FADE_SECONDS = 0.7
 const STATS_SECONDS = 3.6
+const SPIN_SECONDS = 4.2
+const SPIN_SETTLE_SECONDS = 0.6
+const SPIN_RESTING_LATITUDE = 22
 const HUD_HEIGHT = 120
 const KEYFRAME_EVERY_SECONDS = 2
 const MAX_QUEUED_FRAMES = 12
@@ -50,10 +53,25 @@ const CODECS: { muxer: "avc" | "vp9"; encoder: string }[] = [
 
 export function videoPlan(timeline: Timeline, speed: number) {
   const leadIn = LEAD_IN_SECONDS / speed
-  const statsFrom = leadIn + (timeline.duration + HOLD_SECONDS) / speed
+  const spinFrom = leadIn + (timeline.duration + HOLD_SECONDS) / speed
   const closingSpeed = Math.min(Math.max(1, speed / 2), (STATS_FADE_SECONDS + STATS_SECONDS) / SHORTEST_CLOSING_SECONDS)
+  const spinSeconds = SPIN_SECONDS / closingSpeed
   const statsFade = STATS_FADE_SECONDS / closingSpeed
-  return { leadIn, statsFrom, statsFade, total: statsFrom + statsFade + STATS_SECONDS / closingSpeed }
+  const statsFrom = spinFrom + spinSeconds - statsFade
+  return {
+    leadIn,
+    spinFrom,
+    spinSeconds,
+    settleSeconds: SPIN_SETTLE_SECONDS / closingSpeed,
+    statsFrom,
+    statsFade,
+    total: statsFrom + statsFade + STATS_SECONDS / closingSpeed,
+  }
+}
+
+function smooth(t: number) {
+  const clamped = Math.max(0, Math.min(1, t))
+  return clamped * clamped * clamped * (clamped * (clamped * 6 - 15) + 10)
 }
 
 export function videoSeconds(timeline: Timeline, speed: number) {
@@ -149,6 +167,8 @@ export async function exportVideo(
   const keyframeEvery = fps * KEYFRAME_EVERY_SECONDS
   const frameMicros = 1_000_000 / fps
   const yieldToBrowser = createYield()
+  const resting: View = { camera: { lat: 0, lng: 0 }, zoom: 1 }
+  let spinning = false
   let reportedAt = 0
 
   try {
@@ -160,7 +180,23 @@ export async function exportVideo(
       const time = Math.min(timeline.duration, Math.max(0, seconds - plan.leadIn) * speed)
       const playhead = playheadAt(timeline, time)
       if (!playhead) break
-      followTraveller(view, playhead, speed / fps)
+      const spin = (seconds - plan.spinFrom) / plan.spinSeconds
+      if (spin < 0) {
+        followTraveller(view, playhead, speed / fps)
+      } else {
+        if (!spinning) {
+          spinning = true
+          resting.camera = { ...view.camera }
+          resting.zoom = view.zoom
+        }
+        const turned = smooth(spin)
+        const pulledBack = smooth(spin * 2)
+        const restingLat = Math.max(-SPIN_RESTING_LATITUDE, Math.min(SPIN_RESTING_LATITUDE, resting.camera.lat))
+        view.camera.lat = resting.camera.lat + (restingLat - resting.camera.lat) * pulledBack
+        view.camera.lng = resting.camera.lng - 360 * turned
+        view.zoom = resting.zoom + (1 - resting.zoom) * pulledBack
+      }
+      const overview = Math.max(0, Math.min(1, (seconds - plan.spinFrom) / plan.settleSeconds))
 
       const viewport: Viewport = {
         width: logicalWidth,
@@ -170,9 +206,9 @@ export async function exportVideo(
         radius: baseRadius * view.zoom,
       }
       context.setTransform(scale, 0, 0, scale, 0, 0)
-      drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport }, true)
+      drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport, overview }, true)
       const statsAlpha = Math.max(0, Math.min(1, (seconds - plan.statsFrom) / plan.statsFade))
-      context.globalAlpha = 1 - statsAlpha
+      context.globalAlpha = 1 - Math.max(statsAlpha, overview)
       drawHud(context, viewport, timeline, playhead, options.unit, hudTop)
       context.globalAlpha = 1
       drawWatermark(context, viewport, seconds, 1 - statsAlpha, hudTop, safeBottomY)
