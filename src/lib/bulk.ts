@@ -99,7 +99,7 @@ function readPlace(value: unknown, where: string, problems: string[]): Place | n
 }
 
 function spot(place: Place): string {
-  return `${place.lat.toFixed(2)},${place.lng.toFixed(2)}`
+  return `${place.lat},${place.lng}`
 }
 
 function legKey(trip: Trip): string {
