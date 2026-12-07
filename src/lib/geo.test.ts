@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { parseBulk } from "./bulk"
 import { placeNameKey, rankPlaces, splitPlaceQuery } from "./geocode"
+import { videoPlan } from "./export"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
 import { sampleTrips } from "./sample"
@@ -66,6 +67,16 @@ describe("timeline", () => {
 
   it("has no playhead without trips", () => {
     expect(playheadAt(buildTimeline([]), 1)).toBeNull()
+  })
+
+  it("speeds the whole video up evenly and the closing card by half as much", () => {
+    const once = videoPlan(timeline, 1)
+    const fourfold = videoPlan(timeline, 4)
+    expect(fourfold.leadIn).toBeCloseTo(once.leadIn / 4)
+    expect(fourfold.statsFrom).toBeCloseTo(once.statsFrom / 4)
+    expect(fourfold.total - fourfold.statsFrom).toBeCloseTo((once.total - once.statsFrom) / 2)
+    expect(videoPlan(timeline, 2).total - videoPlan(timeline, 2).statsFrom).toBeCloseTo(once.total - once.statsFrom)
+    expect(videoPlan(timeline, 16).total - videoPlan(timeline, 16).statsFrom).toBeCloseTo(1.5)
   })
 
   it("sorts by date and keeps undated legs after the leg they followed", () => {

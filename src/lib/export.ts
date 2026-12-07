@@ -23,30 +23,41 @@ type VideoSize = {
 }
 
 export const VIDEO_SIZES: Record<VideoShape, VideoSize> = {
-  landscape: { width: 3840, height: 2160, label: "Landscape", logicalShortSide: 760, safeTop: 0.05, safeBottom: 0.04 },
-  portrait: { width: 2160, height: 3840, label: "Portrait", logicalShortSide: 560, safeTop: 0.14, safeBottom: 0.2 },
-  square: { width: 2160, height: 2160, label: "Square", logicalShortSide: 620, safeTop: 0.07, safeBottom: 0.05 },
+  landscape: { width: 1920, height: 1080, label: "Landscape", logicalShortSide: 760, safeTop: 0.05, safeBottom: 0.04 },
+  portrait: { width: 1080, height: 1920, label: "Portrait", logicalShortSide: 560, safeTop: 0.14, safeBottom: 0.2 },
+  square: { width: 1080, height: 1080, label: "Square", logicalShortSide: 620, safeTop: 0.07, safeBottom: 0.05 },
 }
 
-export const VIDEO_FPS = 120
-const BITS_PER_PIXEL = 0.04
+export const VIDEO_FPS = 60
+const BITS_PER_PIXEL = 0.07
 const LEAD_IN_SECONDS = 0.6
 const HOLD_SECONDS = 1
 const STATS_FADE_SECONDS = 0.7
 const STATS_SECONDS = 3.6
 const HUD_HEIGHT = 120
 const KEYFRAME_EVERY_SECONDS = 2
-const MAX_QUEUED_FRAMES = 4
+const MAX_QUEUED_FRAMES = 12
+const SHORTEST_CLOSING_SECONDS = 1.5
+const PROGRESS_EVERY_MS = 120
+const ACCELERATIONS: HardwareAcceleration[] = ["prefer-hardware", "no-preference"]
 
 const CODECS: { muxer: "avc" | "vp9"; encoder: string }[] = [
-  { muxer: "avc", encoder: "avc1.64003e" },
-  { muxer: "avc", encoder: "avc1.64003c" },
-  { muxer: "avc", encoder: "avc1.640034" },
-  { muxer: "vp9", encoder: "vp09.00.61.08" },
+  { muxer: "avc", encoder: "avc1.64002a" },
+  { muxer: "avc", encoder: "avc1.640032" },
+  { muxer: "avc", encoder: "avc1.640033" },
+  { muxer: "vp9", encoder: "vp09.00.41.08" },
 ]
 
+export function videoPlan(timeline: Timeline, speed: number) {
+  const leadIn = LEAD_IN_SECONDS / speed
+  const statsFrom = leadIn + (timeline.duration + HOLD_SECONDS) / speed
+  const closingSpeed = Math.min(Math.max(1, speed / 2), (STATS_FADE_SECONDS + STATS_SECONDS) / SHORTEST_CLOSING_SECONDS)
+  const statsFade = STATS_FADE_SECONDS / closingSpeed
+  return { leadIn, statsFrom, statsFade, total: statsFrom + statsFade + STATS_SECONDS / closingSpeed }
+}
+
 export function videoSeconds(timeline: Timeline, speed: number) {
-  return LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS + STATS_FADE_SECONDS + STATS_SECONDS
+  return videoPlan(timeline, speed).total
 }
 
 export function canExportVideo() {
@@ -54,12 +65,31 @@ export function canExportVideo() {
 }
 
 async function pickCodec(width: number, height: number, fps: number, bitrate: number) {
-  for (const codec of CODECS) {
-    const config = { codec: codec.encoder, width, height, framerate: fps, bitrate }
-    const { supported } = await VideoEncoder.isConfigSupported(config)
-    if (supported) return { ...codec, config }
+  for (const hardwareAcceleration of ACCELERATIONS) {
+    for (const codec of CODECS) {
+      const config = { codec: codec.encoder, width, height, framerate: fps, bitrate, hardwareAcceleration }
+      const { supported } = await VideoEncoder.isConfigSupported(config)
+      if (supported) return { ...codec, config }
+    }
   }
-  throw new Error("This browser cannot encode 4K video at 120 frames per second. Try Chrome on a recent computer")
+  throw new Error("This browser cannot encode this video. Try Chrome on a recent computer")
+}
+
+function createYield() {
+  const channel = new MessageChannel()
+  const waiting: (() => void)[] = []
+  channel.port1.onmessage = () => waiting.shift()?.()
+  return () =>
+    new Promise<void>((resolve) => {
+      waiting.push(resolve)
+      channel.port2.postMessage(null)
+    })
+}
+
+function encoderDrained(encoder: VideoEncoder) {
+  return new Promise<void>((resolve) => {
+    encoder.addEventListener("dequeue", () => resolve(), { once: true })
+  })
 }
 
 export async function exportVideo(
@@ -81,7 +111,7 @@ export async function exportVideo(
   const canvas = document.createElement("canvas")
   canvas.width = width
   canvas.height = height
-  const context = canvas.getContext("2d")
+  const context = canvas.getContext("2d", { alpha: false })
   if (!context) throw new Error("Could not start drawing the video")
 
   const scale = Math.min(width, height) / logicalShortSide
@@ -94,7 +124,7 @@ export async function exportVideo(
   const safeBottomY = logicalHeight * (1 - safeBottom)
   const dots = landDots()
   const stats = tripStats(timeline)
-  const statsFrom = LEAD_IN_SECONDS + timeline.duration / speed + HOLD_SECONDS
+  const plan = videoPlan(timeline, speed)
 
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
@@ -115,9 +145,11 @@ export async function exportVideo(
   const view: View = { camera: { lat: 0, lng: 0 }, zoom: 1 }
   followTraveller(view, first, Infinity)
 
-  const totalFrames = Math.ceil(videoSeconds(timeline, speed) * fps)
+  const totalFrames = Math.ceil(plan.total * fps)
   const keyframeEvery = fps * KEYFRAME_EVERY_SECONDS
   const frameMicros = 1_000_000 / fps
+  const yieldToBrowser = createYield()
+  let reportedAt = 0
 
   try {
     for (let frame = 0; frame < totalFrames; frame++) {
@@ -125,10 +157,10 @@ export async function exportVideo(
       if (failure) throw failure
 
       const seconds = frame / fps
-      const time = Math.min(timeline.duration, Math.max(0, seconds - LEAD_IN_SECONDS) * speed)
+      const time = Math.min(timeline.duration, Math.max(0, seconds - plan.leadIn) * speed)
       const playhead = playheadAt(timeline, time)
       if (!playhead) break
-      followTraveller(view, playhead, 1 / fps)
+      followTraveller(view, playhead, speed / fps)
 
       const viewport: Viewport = {
         width: logicalWidth,
@@ -139,7 +171,7 @@ export async function exportVideo(
       }
       context.setTransform(scale, 0, 0, scale, 0, 0)
       drawScene(context, { dots, timeline, playhead, camera: view.camera, viewport }, true)
-      const statsAlpha = Math.max(0, Math.min(1, (seconds - statsFrom) / STATS_FADE_SECONDS))
+      const statsAlpha = Math.max(0, Math.min(1, (seconds - plan.statsFrom) / plan.statsFade))
       context.globalAlpha = 1 - statsAlpha
       drawHud(context, viewport, timeline, playhead, options.unit, hudTop)
       context.globalAlpha = 1
@@ -150,12 +182,14 @@ export async function exportVideo(
       encoder.encode(videoFrame, { keyFrame: frame % keyframeEvery === 0 })
       videoFrame.close()
 
-      while (encoder.encodeQueueSize > MAX_QUEUED_FRAMES) {
-        await new Promise((resolve) => setTimeout(resolve, 0))
+      while (encoder.encodeQueueSize > MAX_QUEUED_FRAMES && !failure) {
+        await encoderDrained(encoder)
       }
-      if (frame % 10 === 0) {
+      const now = performance.now()
+      if (now - reportedAt > PROGRESS_EVERY_MS) {
+        reportedAt = now
         onProgress(frame / totalFrames)
-        await new Promise((resolve) => setTimeout(resolve, 0))
+        await yieldToBrowser()
       }
     }
     await encoder.flush()

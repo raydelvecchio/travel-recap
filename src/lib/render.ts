@@ -367,6 +367,8 @@ const WATERMARK_REST_SECONDS = 0.5
 const WATERMARK_PEAK_ALPHA = 0.62
 const WATERMARK_WIDTH = 30
 const WATERMARK_MARGIN = 26
+const WATERMARK_BREATH_SECONDS = 2.6
+const WATERMARK_BREATH_DEPTH = 0.3
 const STATS_LOGO_WIDTH = 34
 
 function drawLogo(context: CanvasRenderingContext2D, centerX: number, centerY: number, width: number, alpha: number, glow: number) {
@@ -396,10 +398,10 @@ export function drawWatermark(
   const shown = WATERMARK_CYCLE_SECONDS - WATERMARK_REST_SECONDS
   const fade = Math.max(0, Math.min(1, within / WATERMARK_FADE_SECONDS, (shown - within) / WATERMARK_FADE_SECONDS))
   const eased = fade * fade * (3 - 2 * fade)
-  const breath = 0.5 + 0.5 * Math.sin((within / shown) * Math.PI * 4 - Math.PI / 2)
+  const breath = 0.5 + 0.5 * Math.cos((within / WATERMARK_BREATH_SECONDS) * Math.PI * 2)
   const centerX = viewport.width - WATERMARK_MARGIN - WATERMARK_WIDTH / 2
   const centerY = cycle % 2 === 0 ? top + WATERMARK_MARGIN + WATERMARK_WIDTH / 2 : bottom - WATERMARK_MARGIN - WATERMARK_WIDTH / 2
-  drawLogo(context, centerX, centerY, WATERMARK_WIDTH, alpha * eased * WATERMARK_PEAK_ALPHA * (0.8 + 0.2 * breath), 6 + 14 * breath)
+  drawLogo(context, centerX, centerY, WATERMARK_WIDTH, alpha * eased * WATERMARK_PEAK_ALPHA * (1 - WATERMARK_BREATH_DEPTH * (1 - breath)), 7 + 5 * breath)
 }
 
 export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaque = false) {
