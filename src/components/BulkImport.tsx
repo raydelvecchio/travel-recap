@@ -1,16 +1,23 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import agentPrompt from "../../docs/agent-prompt.md?raw"
-import { parseBulk, resolveLegs, type LineProblem } from "../lib/bulk"
+import { parseBulk } from "../lib/bulk"
 import type { Trip } from "../lib/types"
 
 type BulkImportProps = {
+  trips: Trip[]
   onAdd: (trips: Trip[]) => void
   onClose: () => void
 }
 
-const PLACEHOLDER = `2026-03-06 | San Francisco -> New York | plane
-2026-03-10 | New York -> London, United Kingdom | plane
-2026-03-14 | London, United Kingdom -> Paris | train`
+const PLACEHOLDER = `{
+  "places": {
+    "SFO": { "name": "San Francisco", "lat": 37.7749, "lng": -122.4194 },
+    "WAS": { "name": "Washington, D.C.", "lat": 38.9072, "lng": -77.0369 }
+  },
+  "legs": [
+    { "date": "2026-05-05", "from": "SFO", "to": "WAS", "mode": "plane" }
+  ]
+}`
 
 const buildPrompt = () =>
   agentPrompt
@@ -18,49 +25,25 @@ const buildPrompt = () =>
     .trim()
     .replaceAll("{{YEAR}}", String(new Date().getFullYear()))
 
-export function BulkImport({ onAdd, onClose }: BulkImportProps) {
+export function BulkImport({ trips, onAdd, onClose }: BulkImportProps) {
   const [text, setText] = useState("")
-  const [problems, setProblems] = useState<LineProblem[]>([])
-  const [added, setAdded] = useState(0)
-  const [working, setWorking] = useState(false)
+  const [problems, setProblems] = useState<string[]>([])
   const [copied, setCopied] = useState(false)
-  const request = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose()
     }
     window.addEventListener("keydown", onKey)
-    return () => {
-      window.removeEventListener("keydown", onKey)
-      request.current?.abort()
-    }
+    return () => window.removeEventListener("keydown", onKey)
   }, [onClose])
 
-  const submit = async () => {
-    const parsed = parseBulk(text)
-    if (parsed.legs.length === 0 && parsed.problems.length === 0) return
-    setWorking(true)
-    request.current = new AbortController()
-    try {
-      const resolved = await resolveLegs(parsed.legs, request.current.signal)
-      const remaining = [...parsed.problems, ...resolved.problems]
-      if (resolved.trips.length > 0) onAdd(resolved.trips)
-      if (remaining.length === 0) {
-        onClose()
-        return
-      }
-      setAdded(resolved.trips.length)
-      setProblems(remaining)
-      const sources = remaining.map((problem) => problem.source)
-      setText(parsed.format === "json" ? `[\n${sources.join(",\n")}\n]` : sources.join("\n"))
-    } catch (cause) {
-      if (cause instanceof DOMException && cause.name === "AbortError") return
-      setAdded(0)
-      setProblems([{ source: "", reason: "Place search is offline. Add coordinates with @ lat, lng, or try again" }])
-    } finally {
-      setWorking(false)
-    }
+  const submit = () => {
+    const result = parseBulk(text, trips)
+    setProblems(result.problems)
+    if (result.problems.length > 0) return
+    if (result.trips.length > 0) onAdd(result.trips)
+    onClose()
   }
 
   return (
@@ -69,8 +52,8 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
         <div>
           <h2 id="bulk-title">Bulk add</h2>
           <p className="dialog-copy">
-            One leg per line as <code>DATE | FROM -&gt; TO | MODE</code>. Date and mode are optional. JSON works too. Copy
-            Agent Prompt gives you a prompt that has an assistant pull the year from your email, calendar and notes
+            Copy Agent Prompt, paste it into an AI agent that can read your email and calendar, then paste the JSON it
+            replies with here. Legs already on your list are skipped
           </p>
         </div>
         <textarea
@@ -84,15 +67,10 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
         />
         {problems.length > 0 && (
           <ul className="problems" data-testid="bulk-problems">
-            {added > 0 && (
-              <li>
-                Added {added} {added === 1 ? "leg" : "legs"}. Fix the rest and add again
-              </li>
-            )}
+            <li>Nothing was added. Fix these and add again</li>
             {problems.map((problem, index) => (
               <li key={index}>
-                <strong>{problem.reason}</strong>
-                <span>{problem.source}</span>
+                <strong>{problem}</strong>
               </li>
             ))}
           </ul>
@@ -117,10 +95,10 @@ export function BulkImport({ onAdd, onClose }: BulkImportProps) {
             type="button"
             className="button button-primary"
             data-testid="bulk-submit"
-            disabled={working || text.trim() === ""}
+            disabled={text.trim() === ""}
             onClick={submit}
           >
-            {working ? "Finding Places" : "Add Legs"}
+            Add Legs
           </button>
         </div>
       </div>

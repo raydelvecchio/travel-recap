@@ -1,46 +1,27 @@
 import { isCalendarDate } from "./format"
-import { lookupPlace } from "./geocode"
+import { distanceKm } from "./geo"
 import { newId } from "./storage"
 import { type Mode, type Place, type Trip } from "./types"
 
 // For agents importing travel data:
 //
-// Preferred: plain lines, one leg per line, as `DATE | FROM -> TO | MODE`.
-//   2026-03-06 | San Francisco -> New York | plane
-// Lines are the easiest thing to write correctly from emails and calendar events, a bad line
-// is reported on its own without losing the rest, and the app looks up coordinates itself so
-// you never have to guess a latitude. Paste them into Bulk Add.
+// Bulk Add takes one JSON document with two parts.
+//   { "places": { "SFO": { "name": "San Francisco", "lat": 37.7749, "lng": -122.4194 } },
+//     "legs": [ { "date": "2026-03-06", "from": "SFO", "to": "NYC", "mode": "plane" } ] }
+// places lists every city once under a short code (its IATA code, or one you make up) with the
+// coordinates of the city centre. legs point at places by code, oldest first. The app never looks
+// a city up by name: your coordinates are where it goes, so check the signs (west and south are
+// negative) and that you have the right city of that name.
 //
-// Use JSON (a list of { date, from, to, mode }) only when you already hold structured data.
-// from and to can be plain names, or { name, lat, lng } when you know the exact spot.
-//
-// Either way: city names, not airport codes. Add a region after a comma when a name is
-// ambiguous ("Portland, Maine"). Pin a spot the search will not know with "Name @ lat, lng".
-// Dates are the departure day as YYYY-MM-DD and are optional. Oldest leg first, one line per
-// leg, return journeys included. The full spec is docs/import-format.md.
+// mode is required: plane, train, car, boat, bus, bike or walk. date is the departure day as
+// YYYY-MM-DD and may be left out. Include return journeys. If anything is wrong the whole
+// document is rejected with a list of problems, and legs already in the app are skipped, so
+// always resend the full document. The full spec is docs/import-format.md.
 
-export type PlaceRef = {
-  query: string
-  place?: Place
-}
-
-export type ParsedLeg = {
-  source: string
-  from: PlaceRef
-  to: PlaceRef
-  mode: Mode
-  date?: string
-}
-
-export type LineProblem = {
-  source: string
-  reason: string
-}
-
-export type ParseResult = {
-  format: "lines" | "json"
-  legs: ParsedLeg[]
-  problems: LineProblem[]
+export type BulkResult = {
+  trips: Trip[]
+  skipped: number
+  problems: string[]
 }
 
 const MODE_WORDS: Record<string, Mode> = {
@@ -77,136 +58,147 @@ const MODE_WORDS: Record<string, Mode> = {
   foot: "walk",
 }
 
-const ISO_DATE_REGEX = /^(\d{4})-(\d{1,2})-(\d{1,2})$/
-const US_DATE_REGEX = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
-const ROUTE_SPLIT_REGEX = /\s*(?:-+>|=+>|→|➔|➝|⟶)\s*|\s+to\s+/i
-const COORDINATES_REGEX = /^(.*?)\s*[@(]\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/
+const ISO_DATE_REGEX = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T ])/
+const LATITUDE_KEYS = ["lat", "latitude"]
+const LONGITUDE_KEYS = ["lng", "lon", "long", "longitude"]
+const NAME_KEYS = ["name", "city"]
+const SAME_PLACE_KM = 60
+const MAX_PROBLEMS = 25
 
-const pad = (value: string) => value.padStart(2, "0")
-
-function readDate(text: string): string | null {
-  const iso = ISO_DATE_REGEX.exec(text)
-  const us = US_DATE_REGEX.exec(text)
-  const parts = iso ? [iso[1], iso[2], iso[3]] : us ? [us[3], us[1], us[2]] : null
-  if (!parts) return null
-  const [year, month, day] = parts
-  const date = `${year}-${pad(month)}-${pad(day)}`
-  return isCalendarDate(date) ? date : null
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function readPlace(value: unknown): PlaceRef | null {
-  if (typeof value === "object" && value !== null) {
-    const { name, lat, lng } = value as Record<string, unknown>
-    if (typeof name !== "string" || !name.trim()) return null
-    if (typeof lat === "number" && typeof lng === "number" && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-      return { query: name, place: { name: name.trim(), lat, lng } }
-    }
-    return { query: name.trim() }
+function firstOf(row: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (row[key] !== undefined && row[key] !== null) return row[key]
   }
-  if (typeof value !== "string" || !value.trim()) return null
-  const pinned = COORDINATES_REGEX.exec(value.trim())
-  if (pinned) {
-    const lat = Number(pinned[2])
-    const lng = Number(pinned[3])
-    const name = pinned[1].trim() || `${lat.toFixed(2)}, ${lng.toFixed(2)}`
-    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { query: name, place: { name, lat, lng } }
-  }
-  return { query: value.trim() }
+  return undefined
 }
 
-function parseLine(line: string): ParsedLeg | LineProblem | null {
-  const cleaned = line.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?\|?/, "").replace(/\|\s*$/, "").trim()
-  if (!cleaned || cleaned.startsWith("#") || cleaned.startsWith("```") || /^[\s|:-]+$/.test(cleaned)) return null
-
-  let date: string | undefined
-  let mode: Mode | undefined
-  let route: string | undefined
-  for (const field of cleaned.split(/\s*[|\t]\s*/).filter(Boolean)) {
-    const asDate = readDate(field)
-    const asMode = MODE_WORDS[field.toLowerCase()]
-    if (asDate && !date) date = asDate
-    else if (asMode && !mode) mode = asMode
-    else if (ROUTE_SPLIT_REGEX.test(field) && !route) route = field
-  }
-  if (!route) {
-    return /date|from|mode/i.test(cleaned) && !/\d{4}/.test(cleaned) ? null : { source: line.trim(), reason: "No route found. Write it as From -> To" }
-  }
-  const ends = route.split(ROUTE_SPLIT_REGEX)
-  const from = readPlace(ends[0])
-  const to = readPlace(ends.slice(1).join(" to "))
-  if (ends.length !== 2 || !from || !to) return { source: line.trim(), reason: "A leg needs exactly one From and one To" }
-  return { source: line.trim(), from, to, mode: mode ?? "plane", ...(date ? { date } : {}) }
+function readNumber(value: unknown): number | null {
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value
+  return typeof number === "number" && Number.isFinite(number) ? number : null
 }
 
-function parseJson(text: string): ParseResult | null {
-  let data: unknown
-  try {
-    data = JSON.parse(text)
-  } catch {
+function readPlace(value: unknown, where: string, problems: string[]): Place | null {
+  if (!isRecord(value)) {
+    problems.push(`${where} must be an object with name, lat and lng`)
     return null
   }
-  const list = Array.isArray(data) ? data : (data as { trips?: unknown } | null)?.trips
-  if (!Array.isArray(list)) return null
-  const result: ParseResult = { format: "json", legs: [], problems: [] }
-  for (const entry of list) {
-    const row = (entry ?? {}) as Record<string, unknown>
-    const source = JSON.stringify(entry)
-    const from = readPlace(row.from)
-    const to = readPlace(row.to)
-    if (!from || !to) {
-      result.problems.push({ source, reason: "A leg needs a from and a to" })
-      continue
+  const name = firstOf(value, NAME_KEYS)
+  const lat = readNumber(firstOf(value, LATITUDE_KEYS))
+  const lng = readNumber(firstOf(value, LONGITUDE_KEYS))
+  const before = problems.length
+  if (typeof name !== "string" || !name.trim()) problems.push(`${where} needs a name`)
+  if (lat === null || Math.abs(lat) > 90) problems.push(`${where} needs lat as a number from -90 to 90`)
+  if (lng === null || Math.abs(lng) > 180) problems.push(`${where} needs lng as a number from -180 to 180`)
+  if (problems.length > before || typeof name !== "string" || lat === null || lng === null) return null
+  return { name: name.trim(), lat, lng }
+}
+
+function nameKey(name: string): string {
+  return name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+}
+
+function legKey(trip: Trip): string {
+  const end = (place: Place): string => `${place.lat.toFixed(2)},${place.lng.toFixed(2)}`
+  return [trip.date ?? "", trip.mode, end(trip.from), end(trip.to)].join("|")
+}
+
+function extractJson(text: string): unknown {
+  const start = text.search(/[{[]/)
+  const end = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"))
+  if (start === -1 || end <= start) return undefined
+  try {
+    return JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return undefined
+  }
+}
+
+export function parseBulk(text: string, existing: Trip[]): BulkResult {
+  const data = extractJson(text)
+  const failed = (problem: string): BulkResult => ({ trips: [], skipped: 0, problems: [problem] })
+  if (data === undefined) return failed("This is not valid JSON. Paste the whole reply from the agent")
+  const rows = Array.isArray(data) ? data : isRecord(data) ? (data.legs ?? data.trips) : undefined
+  if (!Array.isArray(rows)) return failed('No "legs" list found')
+  if (rows.length === 0) return failed('"legs" is empty')
+
+  const problems: string[] = []
+  const known: Place[] = existing.flatMap((trip: Trip): Place[] => [trip.from, trip.to])
+  const settle = (place: Place): Place => {
+    const key = nameKey(place.name)
+    const match = known.find(
+      (other: Place): boolean => nameKey(other.name) === key && distanceKm(other, place) <= SAME_PLACE_KM
+    )
+    if (match) return match
+    known.push(place)
+    return place
+  }
+
+  const places = new Map<string, Place>()
+  const table = isRecord(data) ? data.places : undefined
+  if (table !== undefined && !isRecord(table)) problems.push('"places" must be an object keyed by code')
+  if (isRecord(table)) {
+    for (const [code, value] of Object.entries(table)) {
+      const place = readPlace(value, `places.${code}`, problems)
+      if (place) places.set(code.trim().toUpperCase(), settle(place))
     }
-    const mode = typeof row.mode === "string" ? MODE_WORDS[row.mode.toLowerCase()] : undefined
-    const date = typeof row.date === "string" ? readDate(row.date.slice(0, 10)) : null
-    result.legs.push({ source, from, to, mode: mode ?? "plane", ...(date ? { date } : {}) })
   }
-  return result
-}
 
-export function parseBulk(text: string): ParseResult {
-  const trimmed = text.trim()
-  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-    const json = parseJson(trimmed)
-    if (json) return json
-  }
-  const result: ParseResult = { format: "lines", legs: [], problems: [] }
-  for (const line of text.split(/\r?\n/)) {
-    const parsed = parseLine(line)
-    if (!parsed) continue
-    if ("reason" in parsed) result.problems.push(parsed)
-    else result.legs.push(parsed)
-  }
-  return result
-}
-
-export type ResolveResult = {
-  trips: Trip[]
-  problems: LineProblem[]
-}
-
-export async function resolveLegs(
-  legs: ParsedLeg[],
-  signal: AbortSignal,
-  lookup: (query: string, signal: AbortSignal) => Promise<Place | null> = lookupPlace
-): Promise<ResolveResult> {
-  const found = new Map<string, Place | null>()
-  const resolve = async (ref: PlaceRef) => {
-    if (ref.place) return ref.place
-    const key = ref.query.toLowerCase()
-    if (!found.has(key)) found.set(key, await lookup(ref.query, signal))
-    return found.get(key) ?? null
-  }
-  const result: ResolveResult = { trips: [], problems: [] }
-  for (const leg of legs) {
-    const from = await resolve(leg.from)
-    const to = await resolve(leg.to)
-    if (!from || !to) {
-      const missing = [!from ? leg.from.query : null, !to ? leg.to.query : null].filter(Boolean).join(" and ")
-      result.problems.push({ source: leg.source, reason: `Could not find ${missing}. Add a country, or coordinates with @ lat, lng` })
-      continue
+  const readEnd = (value: unknown, where: string): Place | null => {
+    if (typeof value === "string" && value.trim()) {
+      const place = places.get(value.trim().toUpperCase())
+      if (!place) problems.push(`${where} is "${value.trim()}", which is not a code in places`)
+      return place ?? null
     }
-    result.trips.push({ id: newId(), from, to, mode: leg.mode, ...(leg.date ? { date: leg.date } : {}) })
+    if (value === undefined || value === null || value === "") {
+      problems.push(`${where} is missing`)
+      return null
+    }
+    const place = readPlace(value, where, problems)
+    return place ? settle(place) : null
   }
-  return result
+
+  const trips: Trip[] = []
+  rows.forEach((row: unknown, index: number): void => {
+    const where = `legs[${index}]`
+    if (!isRecord(row)) {
+      problems.push(`${where} must be an object`)
+      return
+    }
+    const from = readEnd(row.from, `${where}.from`)
+    const to = readEnd(row.to, `${where}.to`)
+    const mode = typeof row.mode === "string" ? MODE_WORDS[row.mode.trim().toLowerCase()] : undefined
+    if (!mode) problems.push(`${where}.mode must be one of plane, train, car, boat, bus, bike, walk`)
+    let date: string | undefined
+    if (row.date !== undefined && row.date !== null && row.date !== "") {
+      const match = typeof row.date === "string" ? ISO_DATE_REGEX.exec(row.date.trim()) : null
+      const day = match ? `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}` : ""
+      if (isCalendarDate(day)) date = day
+      else problems.push(`${where}.date must be a real day written YYYY-MM-DD, or left out`)
+    }
+    if (from && to && from === to) problems.push(`${where} starts and ends in ${from.name}`)
+    if (from && to && mode && from !== to) trips.push({ id: newId(), from, to, mode, ...(date ? { date } : {}) })
+  })
+
+  if (problems.length > 0) {
+    const shown = problems.slice(0, MAX_PROBLEMS)
+    if (problems.length > MAX_PROBLEMS) shown.push(`And ${problems.length - MAX_PROBLEMS} more`)
+    return { trips: [], skipped: 0, problems: shown }
+  }
+
+  const onList = new Map<string, number>()
+  for (const trip of existing) onList.set(legKey(trip), (onList.get(legKey(trip)) ?? 0) + 1)
+  const fresh = trips.filter((trip: Trip): boolean => {
+    const left = onList.get(legKey(trip)) ?? 0
+    if (left === 0) return true
+    onList.set(legKey(trip), left - 1)
+    return false
+  })
+  return { trips: fresh, skipped: trips.length - fresh.length, problems: [] }
 }

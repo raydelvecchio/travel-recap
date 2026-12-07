@@ -9,7 +9,8 @@ needed. It is complete on its own: what to search, how to decide what counts, an
 
 Build a complete list of every trip I took in {{YEAR}} (January 1 to December 31), as legs of travel that I will paste
 into my Travel Recap app. The app animates each leg on a globe in order, so the list has to be complete, in order,
-and free of duplicates. Coordinates are not needed: the app looks up each city by name.
+and free of duplicates. You reply with one JSON document: every city listed once with its coordinates, and legs that
+point at those cities by code. The app never looks a city up by name, so the coordinates you give are where it goes.
 
 A **leg** is one journey from one city to another by one way of travelling. A flight with a connection is two legs.
 A round trip is two legs. A road trip with three overnight stops is four legs.
@@ -83,7 +84,7 @@ rail operators and booking sites, and the names of cities once you find them. Se
 Include:
 
 - Every journey between two different cities or towns, by any mode.
-- Connections as separate legs, using the connecting city (`San Francisco -> Dallas`, `Dallas -> Miami`).
+- Connections as separate legs, using the connecting city (San Francisco to Dallas, then Dallas to Miami).
 - The journey home at the end of each trip.
 - One-way trips and moves.
 - Day trips to another city.
@@ -102,13 +103,22 @@ Leave out:
 - **Cities, not terminals.** Write the city the airport or station serves: `New York`, not `JFK` or `Newark
   Liberty`; `London`, not `Heathrow`; `Tokyo`, not `Narita`. Use the airport's own city only when it is the real
   destination.
-- **Ambiguous names.** Add a region or country after a comma: `Portland, Maine`, `Cambridge, United Kingdom`,
-  `San Jose, Costa Rica`, `Santiago, Chile`. When in doubt, add it.
-- **Small or unusual places.** For a resort, park, lake, trailhead or village the app may not know, add
-  coordinates after the name: `Lake Tahoe @ 39.0968, -120.0324`. Only do this when you are confident of them.
+- **One entry per city.** Every city goes in `places` exactly once, however many legs use it. Never list the same
+  city under two codes, and never give two cities the same code.
+- **Codes.** Use the city's three-letter IATA code where it has one (`SFO`, `NYC`, `LON`, `WAS`, `TYO`), and a
+  short code of your own in capitals where it does not (`TAHOE`, `SANTORINI`). The code only has to be unique in
+  your reply and used the same way in every leg.
+- **Coordinates.** Give the latitude and longitude of the city centre in decimal degrees, to four decimal places.
+  North and east are positive, south and west are negative: San Francisco is `37.7749, -122.4194`, Sydney is
+  `-33.8688, 151.2093`. Check the signs. Make sure you have the right city of that name: San Diego, California is
+  `32.7157, -117.1611`, not a San Diego in South America.
+- **Names.** `name` is what is shown on screen: the plain city name, such as `Washington, D.C.` or `San Diego`.
+  Add a region only where two cities in your reply share a name (`Portland, Maine`).
+- **Small or unusual places.** A resort, park, lake, trailhead or village is a place like any other: give it a name,
+  a code and its coordinates.
 - **Dates.** Use the local departure date of the leg. For an overnight flight, that is the day it took off.
-- **Unknown date.** If you know a leg happened but not the day, leave the date off and put the line where it belongs
-  in the order.
+- **Unknown date.** If you know a leg happened but not the day, leave `date` out of that leg and put the leg where
+  it belongs in the order.
 - **Unknown mode.** With no evidence, choose by distance and geography: `car` under about 300 miles (500 km) on the
   same landmass, `plane` beyond that or across water, `boat` only when there is a ferry or cruise booking.
 - **Rental cars and road trips.** One leg per stretch between overnight stops, from the pickup city to the return
@@ -121,35 +131,54 @@ Leave out:
 
 Reply with exactly two things.
 
-**1. One code block containing only the legs, oldest first, one per line:**
+**1. One code block containing only this JSON document:**
 
-```
-DATE | FROM -> TO | MODE
+```json
+{
+  "places": {
+    "CODE": { "name": "City name", "lat": 0.0, "lng": 0.0 }
+  },
+  "legs": [
+    { "date": "YYYY-MM-DD", "from": "CODE", "to": "CODE", "mode": "plane" }
+  ]
+}
 ```
 
-- `DATE` is `YYYY-MM-DD`, the day the leg departed. Optional: leave it and its `|` out if unknown.
-- `FROM` and `TO` are city names, with a region or country after a comma where needed, or with coordinates as
-  `Name @ latitude, longitude`.
-- `->` separates the two places. Use exactly one per line.
-- `MODE` is one of `plane`, `train`, `car`, `boat`, `bus`, `bike`, `walk`. It defaults to `plane` if left out, so
-  always write it.
-- One leg per line. No numbering, no bullets, no headings, no blank lines, no commentary inside the block.
-- Lines starting with `#` are ignored by the app. Do not use them for notes; put notes after the block.
+- `places` is an object. Each key is a code, and each value has `name` (text), `lat` and `lng` (numbers, not
+  text).
+- `legs` is a list, oldest first. `from` and `to` are codes that exist in `places` and are different from each
+  other.
+- `date` is `YYYY-MM-DD`, the day the leg departed. Leave the key out if unknown.
+- `mode` is exactly one of `plane`, `train`, `car`, `boat`, `bus`, `bike`, `walk`. It is required.
+- It must be valid JSON: double quotes, no comments, no trailing commas, nothing else inside the block.
+- The app rejects the whole document if any leg uses a code that is not in `places`, so check every code before you
+  reply.
 
 Example:
 
-```
-2026-01-17 | San Francisco -> Lake Tahoe @ 39.0968, -120.0324 | car
-2026-01-19 | Lake Tahoe @ 39.0968, -120.0324 -> San Francisco | car
-2026-03-06 | San Francisco -> New York | plane
-2026-03-10 | New York -> London, United Kingdom | plane
-2026-03-14 | London, United Kingdom -> Paris | train
-2026-03-18 | Paris -> Rome | plane
-2026-03-22 | Rome -> Athens | plane
-2026-03-24 | Athens -> Santorini | boat
-2026-03-28 | Santorini -> Athens | boat
-2026-03-29 | Athens -> Frankfurt | plane
-2026-03-29 | Frankfurt -> San Francisco | plane
+```json
+{
+  "places": {
+    "SFO": { "name": "San Francisco", "lat": 37.7749, "lng": -122.4194 },
+    "TAHOE": { "name": "Lake Tahoe", "lat": 39.0968, "lng": -120.0324 },
+    "NYC": { "name": "New York", "lat": 40.7128, "lng": -74.006 },
+    "LON": { "name": "London", "lat": 51.5074, "lng": -0.1278 },
+    "PAR": { "name": "Paris", "lat": 48.8566, "lng": 2.3522 },
+    "ATH": { "name": "Athens", "lat": 37.9838, "lng": 23.7275 },
+    "SANTORINI": { "name": "Santorini", "lat": 36.3932, "lng": 25.4615 }
+  },
+  "legs": [
+    { "date": "2026-01-17", "from": "SFO", "to": "TAHOE", "mode": "car" },
+    { "date": "2026-01-19", "from": "TAHOE", "to": "SFO", "mode": "car" },
+    { "date": "2026-03-06", "from": "SFO", "to": "NYC", "mode": "plane" },
+    { "date": "2026-03-10", "from": "NYC", "to": "LON", "mode": "plane" },
+    { "date": "2026-03-14", "from": "LON", "to": "PAR", "mode": "train" },
+    { "date": "2026-03-18", "from": "PAR", "to": "ATH", "mode": "plane" },
+    { "date": "2026-03-24", "from": "ATH", "to": "SANTORINI", "mode": "boat" },
+    { "date": "2026-03-28", "from": "SANTORINI", "to": "ATH", "mode": "boat" },
+    { "date": "2026-03-29", "from": "ATH", "to": "SFO", "mode": "plane" }
+  ]
+}
 ```
 
 **2. Notes, after the code block, as a short list:**
@@ -161,4 +190,5 @@ Example:
 - Bookings you left out and why (cancelled, duplicate, someone else's).
 - Anything you want me to confirm.
 
-If I reply with corrections, send the whole code block again with the fixes applied, not just the changed lines.
+If I reply with corrections, or paste back problems the app reported, send the whole JSON document again with the
+fixes applied, not just the changed parts. The app skips legs it already has, so a full resend is always safe.

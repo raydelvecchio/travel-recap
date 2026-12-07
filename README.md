@@ -40,15 +40,21 @@ screen-recorded, so the result is smooth and exactly the speed you set. Needs a 
 
 ## Bulk add
 
-Bulk Add takes pasted lines, one leg each:
+Bulk Add takes one JSON document: every city once with its coordinates, and legs that point at cities by code.
 
-```
-2026-03-06 | San Francisco -> New York | plane
-2026-03-10 | New York -> London, United Kingdom | plane
-2026-03-14 | London, United Kingdom -> Paris | train
+```json
+{
+  "places": {
+    "SFO": { "name": "San Francisco", "lat": 37.7749, "lng": -122.4194 },
+    "NYC": { "name": "New York", "lat": 40.7128, "lng": -74.006 }
+  },
+  "legs": [{ "date": "2026-03-06", "from": "SFO", "to": "NYC", "mode": "plane" }]
+}
 ```
 
-Date and mode are optional. The format is written up in [docs/import-format.md](docs/import-format.md).
+Cities are never looked up by name, so a leg always lands where its coordinates say. A document with a mistake adds
+nothing and lists what to fix, and legs already on the list are skipped. The format is written up in
+[docs/import-format.md](docs/import-format.md).
 
 To have an assistant do the digging, press Copy Agent Prompt in the Bulk Add box and paste it into any agent that can
 read your email, calendar and notes. The prompt is complete on its own: where to look, what counts as a leg,

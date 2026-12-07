@@ -188,6 +188,7 @@ export function App() {
       )}
       {bulkOpen && (
         <BulkImport
+          trips={trips}
           onClose={() => setBulkOpen(false)}
           onAdd={(added) => {
             const next = [...trips, ...added]

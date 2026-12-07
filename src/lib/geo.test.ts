@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { parseBulk, resolveLegs } from "./bulk"
+import { parseBulk } from "./bulk"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
 import { sampleTrips } from "./sample"
@@ -89,60 +89,73 @@ describe("trip files", () => {
 })
 
 describe("bulk import", () => {
-  it("reads one leg per line, with the fields in any order and the usual words for a mode", () => {
-    const { legs, problems } = parseBulk(`
-      # spring
-      2026-03-06 | San Francisco -> New York | plane
-      London, United Kingdom → Paris | 3/14/2026 | rail
-      - Athens to Santorini | ferry
-    `)
-    expect(problems).toEqual([])
-    expect(legs.map((leg) => [leg.date, leg.from.query, leg.to.query, leg.mode])).toEqual([
-      ["2026-03-06", "San Francisco", "New York", "plane"],
-      ["2026-03-14", "London, United Kingdom", "Paris", "train"],
-      [undefined, "Athens", "Santorini", "boat"],
+  const places = {
+    SFO: { name: "San Francisco", lat: 37.7749, lng: -122.4194 },
+    WAS: { name: "Washington, D.C.", lat: 38.9072, lng: -77.0369 },
+    SAN: { name: "San Diego", lat: 32.7157, lng: -117.1611 },
+  }
+  const document = (legs: unknown[], table: Record<string, unknown> = places) => JSON.stringify({ places: table, legs })
+
+  it("places every leg at the coordinates its code names", () => {
+    const text = document([
+      { date: "2026-05-05", from: "SFO", to: "WAS", mode: "plane" },
+      { date: "2026-05-18T09:00:00Z", from: "was", to: "SAN", mode: "Flight" },
+      { from: "SAN", to: "SFO", mode: "car" },
     ])
-  })
-
-  it("reads a markdown table and skips its heading", () => {
-    const { legs, problems } = parseBulk(`
-      | Date | Route | Mode |
-      |------|-------|------|
-      | 2026-08-06 | Tokyo -> Kyoto | train |
-    `)
+    const { trips, problems } = parseBulk("Here you go:\n```json\n" + text + "\n```", [])
     expect(problems).toEqual([])
-    expect(legs).toHaveLength(1)
+    expect(trips.map((leg) => [leg.from.name, leg.to.name, leg.mode, leg.date])).toEqual([
+      ["San Francisco", "Washington, D.C.", "plane", "2026-05-05"],
+      ["Washington, D.C.", "San Diego", "plane", "2026-05-18"],
+      ["San Diego", "San Francisco", "car", undefined],
+    ])
+    expect(trips[1].to).toEqual(places.SAN)
   })
 
-  it("keeps coordinates written after a place", () => {
-    const { legs } = parseBulk("Lake Tahoe @ 39.0968, -120.0324 -> San Francisco | car")
-    expect(legs[0].from.place).toEqual({ name: "Lake Tahoe", lat: 39.0968, lng: -120.0324 })
+  it("adds nothing and names every problem when any part is wrong", () => {
+    const text = document(
+      [
+        { date: "2026-05-05", from: "SFO", to: "WAS", mode: "plane" },
+        { date: "2026-02-31", from: "SFO", to: "DCA", mode: "teleport" },
+        { from: "SFO", to: "SFO", mode: "car" },
+        { to: "WAS", mode: "car" },
+      ],
+      { ...places, BAD: { name: "Nowhere", lat: "north", lng: 200 } }
+    )
+    const { trips, problems } = parseBulk(text, [])
+    expect(trips).toEqual([])
+    expect(problems).toEqual([
+      "places.BAD needs lat as a number from -90 to 90",
+      "places.BAD needs lng as a number from -180 to 180",
+      'legs[1].to is "DCA", which is not a code in places',
+      "legs[1].mode must be one of plane, train, car, boat, bus, bike, walk",
+      "legs[1].date must be a real day written YYYY-MM-DD, or left out",
+      "legs[2] starts and ends in San Francisco",
+      "legs[3].from is missing",
+    ])
+    expect(parseBulk("2026-05-05 | San Francisco -> Washington, D.C. | plane", []).problems).toHaveLength(1)
   })
 
-  it("reads JSON with plain names or full places", () => {
-    const { legs } = parseBulk(JSON.stringify([{ date: "2026-03-06", from: "San Francisco", to: TYO, mode: "flight" }]))
-    expect(legs[0].mode).toBe("plane")
-    expect(legs[0].to.place).toEqual(TYO)
-    expect(legs[0].from.place).toBeUndefined()
+  it("skips legs already on the list and keeps a journey made twice", () => {
+    const text = document([
+      { date: "2026-05-05", from: "SFO", to: "WAS", mode: "plane" },
+      { from: "WAS", to: "SFO", mode: "plane" },
+      { from: "WAS", to: "SFO", mode: "plane" },
+    ])
+    const first = parseBulk(text, [])
+    expect(first.trips).toHaveLength(3)
+    expect(parseBulk(text, first.trips)).toMatchObject({ trips: [], skipped: 3, problems: [] })
   })
 
-  it("reports a line it cannot read and carries on", () => {
-    const { legs, problems } = parseBulk("2026-03-06 | somewhere nice\nRome -> Athens")
-    expect(legs).toHaveLength(1)
-    expect(problems[0].source).toBe("2026-03-06 | somewhere nice")
-  })
-
-  it("looks each place up once and reports the ones it cannot find", async () => {
-    const asked: string[] = []
-    const lookup = async (query: string) => {
-      asked.push(query)
-      return query === "Atlantis" ? null : { name: query, lat: 1, lng: 2 }
-    }
-    const { legs } = parseBulk("Rome -> Athens\nAthens -> Rome\nRome -> Atlantis")
-    const result = await resolveLegs(legs, new AbortController().signal, lookup)
-    expect(asked).toEqual(["Rome", "Athens", "Atlantis"])
-    expect(result.trips).toHaveLength(2)
-    expect(result.problems[0].reason).toContain("Atlantis")
+  it("gives a city already on the list its existing coordinates", () => {
+    const existing = [trip("a", SFO, NYC, "2026-01-02")]
+    const text = document(
+      [{ date: "2026-02-02", from: "NYC", to: "SF2", mode: "plane" }],
+      { SF2: { name: "san francisco", lat: 37.62, lng: -122.38 }, NYC: { name: "New York", lat: 40.7128, lng: -74.006 } }
+    )
+    const { trips, problems } = parseBulk(text, existing)
+    expect(problems).toEqual([])
+    expect(trips[0].to).toBe(SFO)
   })
 })
 
@@ -154,12 +167,10 @@ describe("agent prompt", () => {
   })
 
   it("gives an example the app reads without a problem", () => {
-    const example = prompt.slice(prompt.indexOf("Example:"))
-    const block = example.slice(example.indexOf("```") + 3, example.indexOf("```", example.indexOf("```") + 3))
-    const { legs, problems } = parseBulk(block)
+    const { trips, problems } = parseBulk(prompt.slice(prompt.indexOf("Example:"), prompt.indexOf("**2. Notes")), [])
     expect(problems).toEqual([])
-    expect(legs).toHaveLength(11)
-    expect(legs.every((leg) => leg.date)).toBe(true)
+    expect(trips).toHaveLength(9)
+    expect(trips.every((leg) => leg.date)).toBe(true)
   })
 })
 
@@ -192,11 +203,5 @@ describe("bad input", () => {
     )
     expect(parsed.map((entry) => entry.date)).toEqual([undefined, undefined])
     expect(new Set(parsed.map((entry) => entry.id)).size).toBe(2)
-    expect(parseBulk("2026-02-31 | Rome -> Athens").legs[0].date).toBeUndefined()
-  })
-
-  it("marks a JSON paste so what is left can be written back as JSON", () => {
-    expect(parseBulk('[{"from":"Rome","to":"Athens"}]').format).toBe("json")
-    expect(parseBulk("Rome -> Athens").format).toBe("lines")
   })
 })
