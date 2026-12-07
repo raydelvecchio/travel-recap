@@ -4,6 +4,7 @@ import { parseBulk } from "./bulk"
 import { placeNameKey, rankPlaces, splitPlaceQuery } from "./geocode"
 import { videoPlan } from "./export"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
+import { routeExtraWidth, routeKey } from "./render"
 import { parseTrips, serializeTrips } from "./storage"
 import { sampleTrips } from "./sample"
 import { tripStats } from "./stats"
@@ -67,6 +68,14 @@ describe("timeline", () => {
 
   it("has no playhead without trips", () => {
     expect(playheadAt(buildTimeline([]), 1)).toBeNull()
+  })
+
+  it("draws a route travelled again thicker, in either direction, up to a limit", () => {
+    expect(routeKey(trip("a", SFO, NYC))).toBe(routeKey(trip("b", NYC, SFO)))
+    expect(routeKey(trip("a", SFO, NYC))).not.toBe(routeKey(trip("c", SFO, TYO)))
+    expect(routeExtraWidth(1)).toBe(0)
+    expect(routeExtraWidth(3)).toBeGreaterThan(routeExtraWidth(2))
+    expect(routeExtraWidth(50)).toBe(routeExtraWidth(5))
   })
 
   it("speeds the whole video up evenly and the closing card by half as much", () => {

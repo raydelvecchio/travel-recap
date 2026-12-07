@@ -33,6 +33,8 @@ const LABEL_NUDGE = 26
 const FULL_GLOBE_LEG_KM = 3000
 const CLOSEST_LEG_KM = 150
 const CLOSEST_ZOOM = 1.9
+const ROUTE_REPEAT_WIDTH = 0.7
+const ROUTE_MAX_EXTRA_WIDTH = 2.8
 
 const LINE_DASH: Record<Mode, number[]> = {
   plane: [],
@@ -98,7 +100,16 @@ function drawLand(context: CanvasRenderingContext2D, scene: Scene) {
   })
 }
 
-function drawLeg(context: CanvasRenderingContext2D, scene: Scene, trip: Trip, upTo: number, current: boolean) {
+export function routeKey(trip: Trip) {
+  const ends = [`${trip.from.lat},${trip.from.lng}`, `${trip.to.lat},${trip.to.lng}`].sort()
+  return `${trip.mode}|${ends[0]}|${ends[1]}`
+}
+
+export function routeExtraWidth(times: number) {
+  return Math.min(ROUTE_MAX_EXTRA_WIDTH, Math.max(0, times - 1) * ROUTE_REPEAT_WIDTH)
+}
+
+function drawLeg(context: CanvasRenderingContext2D, scene: Scene, trip: Trip, upTo: number, current: boolean, times: number) {
   if (upTo <= 0) return
   const angle = angleBetween(toVec(trip.from.lat, trip.from.lng), toVec(trip.to.lat, trip.to.lng))
   const steps = Math.max(2, Math.min(160, Math.ceil((angle / Math.PI) * 160)))
@@ -121,7 +132,7 @@ function drawLeg(context: CanvasRenderingContext2D, scene: Scene, trip: Trip, up
   context.setLineDash(LINE_DASH[trip.mode])
   context.lineCap = "round"
   context.lineJoin = "round"
-  context.lineWidth = current ? 2.25 : 1.6
+  context.lineWidth = (current ? 2.25 : 1.6) + routeExtraWidth(times)
   context.strokeStyle = MODE_COLORS[trip.mode]
   context.globalAlpha = current ? 1 : 0.85
   if (current) {
@@ -413,10 +424,17 @@ export function drawScene(context: CanvasRenderingContext2D, scene: Scene, opaqu
   if (!playhead) return
 
   const currentIndex = playhead.segment.index
+  const routes = new Map<string, { trip: Trip; times: number }>()
   for (const segment of timeline.segments) {
-    if (segment.index < currentIndex) drawLeg(context, scene, segment.trip, 1, false)
+    if (segment.index >= currentIndex) break
+    const key = routeKey(segment.trip)
+    const route = routes.get(key)
+    if (route) route.times++
+    else routes.set(key, { trip: segment.trip, times: 1 })
   }
-  drawLeg(context, scene, playhead.segment.trip, playhead.progress, true)
+  for (const route of routes.values()) drawLeg(context, scene, route.trip, 1, false, route.times)
+  const before = routes.get(routeKey(playhead.segment.trip))?.times ?? 0
+  drawLeg(context, scene, playhead.segment.trip, playhead.progress, true, before + 1)
 
   const seen = new Set<string>()
   const { from, to } = playhead.segment.trip

@@ -1,7 +1,7 @@
 # travel-recap
 
 Plays back a year of travel on a globe. You enter each leg (from, to, how you got there, optionally when) and it
-animates the whole thing in order.
+animates the whole thing in order. A route you take more than once is drawn thicker each time.
 
 ![screenshot](docs/screenshot.png)
 
