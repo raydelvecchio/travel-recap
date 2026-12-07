@@ -1,5 +1,6 @@
 import { isCalendarDate } from "./format"
 import { distanceKm } from "./geo"
+import { placeNameKey } from "./geocode"
 import { newId } from "./storage"
 import { type Mode, type Place, type Trip } from "./types"
 
@@ -97,22 +98,36 @@ function readPlace(value: unknown, where: string, problems: string[]): Place | n
   return { name: name.trim(), lat, lng }
 }
 
-function nameKey(name: string): string {
-  return name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
+function spot(place: Place): string {
+  return `${place.lat.toFixed(2)},${place.lng.toFixed(2)}`
 }
 
 function legKey(trip: Trip): string {
-  const end = (place: Place): string => `${place.lat.toFixed(2)},${place.lng.toFixed(2)}`
-  return [trip.date ?? "", trip.mode, end(trip.from), end(trip.to)].join("|")
+  return [trip.date ?? "", trip.mode, spot(trip.from), spot(trip.to)].join("|")
+}
+
+function balancedEnd(text: string, start: number): number {
+  let depth = 0
+  let quoted = false
+  for (let index = start; index < text.length; index++) {
+    const char = text[index]
+    if (quoted) {
+      if (char === "\\") index++
+      else if (char === '"') quoted = false
+    } else if (char === '"') quoted = true
+    else if (char === "{" || char === "[") depth++
+    else if (char === "}" || char === "]") {
+      depth--
+      if (depth === 0) return index
+    }
+  }
+  return -1
 }
 
 function extractJson(text: string): unknown {
   const start = text.search(/[{[]/)
-  const end = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"))
-  if (start === -1 || end <= start) return undefined
+  const end = start === -1 ? -1 : balancedEnd(text, start)
+  if (end === -1) return undefined
   try {
     return JSON.parse(text.slice(start, end + 1))
   } catch {
@@ -131,9 +146,9 @@ export function parseBulk(text: string, existing: Trip[]): BulkResult {
   const problems: string[] = []
   const known: Place[] = existing.flatMap((trip: Trip): Place[] => [trip.from, trip.to])
   const settle = (place: Place): Place => {
-    const key = nameKey(place.name)
+    const key = placeNameKey(place.name)
     const match = known.find(
-      (other: Place): boolean => nameKey(other.name) === key && distanceKm(other, place) <= SAME_PLACE_KM
+      (other: Place): boolean => placeNameKey(other.name) === key && distanceKm(other, place) <= SAME_PLACE_KM
     )
     if (match) return match
     known.push(place)
@@ -182,8 +197,9 @@ export function parseBulk(text: string, existing: Trip[]): BulkResult {
       if (isCalendarDate(day)) date = day
       else problems.push(`${where}.date must be a real day written YYYY-MM-DD, or left out`)
     }
-    if (from && to && from === to) problems.push(`${where} starts and ends in ${from.name}`)
-    if (from && to && mode && from !== to) trips.push({ id: newId(), from, to, mode, ...(date ? { date } : {}) })
+    const still = from !== null && to !== null && from.lat === to.lat && from.lng === to.lng
+    if (from && still) problems.push(`${where} starts and ends in ${from.name}`)
+    if (from && to && mode && !still) trips.push({ id: newId(), from, to, mode, ...(date ? { date } : {}) })
   })
 
   if (problems.length > 0) {

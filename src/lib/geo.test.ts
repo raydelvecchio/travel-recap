@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { parseBulk } from "./bulk"
+import { placeNameKey, rankPlaces, splitPlaceQuery } from "./geocode"
 import { distanceKm, project, shortestLngDelta, slerp, toLatLng, toVec } from "./geo"
 import { parseTrips, serializeTrips } from "./storage"
 import { sampleTrips } from "./sample"
@@ -156,6 +157,59 @@ describe("bulk import", () => {
     const { trips, problems } = parseBulk(text, existing)
     expect(problems).toEqual([])
     expect(trips[0].to).toBe(SFO)
+  })
+})
+
+describe("place matching", () => {
+  it("splits a region off a place name however it is written", () => {
+    expect(splitPlaceQuery("Washington, D.C.")).toEqual({ name: "Washington", hints: ["dc"] })
+    expect(splitPlaceQuery("Washington DC")).toEqual({ name: "Washington", hints: ["dc"] })
+    expect(splitPlaceQuery("San Diego, CA, USA")).toEqual({ name: "San Diego", hints: ["ca", "usa"] })
+    expect(splitPlaceQuery("Santa Fe")).toEqual({ name: "Santa Fe", hints: [] })
+  })
+
+  it("spells a place name one way", () => {
+    expect(placeNameKey("St. Louis")).toBe(placeNameKey("Saint Louis"))
+    expect(placeNameKey("San José del Cabo")).toBe(placeNameKey("san jose del cabo"))
+    expect(placeNameKey("Washington, D.C.")).toBe(placeNameKey("Washington DC"))
+    expect(placeNameKey("東京")).not.toBe(placeNameKey("横浜"))
+  })
+
+  it("ranks the place a region points at first, then towns, then the bigger place", () => {
+    const place = (name: string, region: string, country: string, countryCode: string, population: number | null, kind = "PPL") => ({
+      name,
+      lat: population ?? 1,
+      lng: name.length,
+      region,
+      country,
+      countryCode,
+      population,
+      kind,
+    })
+    const sanDiegos = [
+      place("San Diego", "Cesar Department", "Colombia", "CO", 18531),
+      place("San Diego Zoo", "California", "United States", "US", null, "PRK"),
+      place("San Diego", "California", "United States", "US", 1404452),
+    ]
+    expect(rankPlaces(sanDiegos, [])[0].region).toBe("California")
+    expect(rankPlaces(sanDiegos, ["ca"])[0]).toMatchObject({ name: "San Diego", region: "California" })
+    expect(rankPlaces(sanDiegos, ["colombia"])[0].country).toBe("Colombia")
+    const londons = [place("London", "Ontario", "Canada", "CA", 422324), place("London", "England", "United Kingdom", "GB", 8961989)]
+    expect(rankPlaces(londons, ["uk"])[0].country).toBe("United Kingdom")
+    expect(rankPlaces(londons, ["ontario"])[0].country).toBe("Canada")
+  })
+
+  it("reads past notes with brackets, keeps a short walk and refuses a leg that goes nowhere", () => {
+    const doc = JSON.stringify({
+      places: { A: { name: "Paradise", lat: 46.8501, lng: -121.7601 }, B: { name: "Panorama Point", lat: 46.854, lng: -121.764 } },
+      legs: [{ from: "A", to: "B", mode: "walk" }],
+    })
+    expect(parseBulk("```json\n" + doc + "\n```\nNotes: [inferred] {none}", [])).toMatchObject({ trips: [{ mode: "walk" }], problems: [] })
+    const twins = JSON.stringify({
+      places: { NYC: { name: "NYC", lat: 40.7128, lng: -74.006 }, NY: { name: "New York", lat: 40.7128, lng: -74.006 } },
+      legs: [{ from: "NYC", to: "NY", mode: "car" }],
+    })
+    expect(parseBulk(twins, []).problems).toEqual(["legs[0] starts and ends in NYC"])
   })
 })
 
