@@ -217,6 +217,7 @@ export async function searchPlaces(query: string, signal: AbortSignal): Promise<
     if (result.status === "fulfilled") found.push(...result.value)
     else failures.push(result.reason)
   }
+  signal.throwIfAborted()
   if (failures.length === settled.length) throw failures[0]
   return rankPlaces(found, hints)
     .slice(0, 6)
